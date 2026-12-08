@@ -1,0 +1,19 @@
+{
+  appId: 'com.picortex.app',
+  productName: 'Picortex',
+  directories: {
+    output: 'release/${version}',
+  },
+  files: ['dist/**/*', 'dist-electron/**/*'],
+  mac: {
+    target: ['dmg', 'zip'],
+    category: 'public.app-category.productivity',
+  },
+  win: {
+    target: ['nsis'],
+  },
+  linux: {
+    target: ['AppImage', 'deb'],
+    category: 'Office',
+  },
+}
