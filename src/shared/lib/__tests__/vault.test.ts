@@ -1,7 +1,14 @@
 import { describe, expect, it } from 'vitest';
 import type { CalendarEvent, JournalEntry, NoteItem, TaskItem } from '../../types/vault';
-import { deriveAesKey, generateSaltBase64 } from '../crypto';
+import {
+  createDualSlotVault,
+  deriveAesKey,
+  generateSaltBase64,
+  recoverVaultAndResetPassphrase,
+  unlockVaultWithPassphrase,
+} from '../crypto';
 import { getAtomicItemPath } from '../markdownCodec';
+import { buildRecoveryKitPdfBytes } from '../recoveryPdf';
 import { createSeedVaultItems } from '../seedVault';
 import { sealVaultItem, unsealVaultItem } from '../storage';
 
@@ -128,5 +135,51 @@ describe('Picortex Atomic Vault & AES-256-GCM Codec', () => {
     await expect(
       unsealVaultItem({ ...envelope, path: 'notes/note_tampered.md.enc.json' }, rightKey),
     ).rejects.toThrow();
+  });
+
+  it('supports dual-slot vault creation, passphrase unlock, and recovery key reset', async () => {
+    const { metadata, masterKey, recoveryKey } = await createDualSlotVault('initial-passphrase-99');
+
+    const note: NoteItem = {
+      id: 'rec_note',
+      kind: 'note',
+      title: 'Recovery Test',
+      notebook: 'Personal',
+      tags: [],
+      pinned: false,
+      createdAt: '2026-12-10T06:00:00.000Z',
+      updatedAt: '2026-12-10T06:00:00.000Z',
+      content: 'Survives passphrase reset without re-encryption.',
+    };
+
+    const envelope = await sealVaultItem(note, masterKey);
+
+    const unlockedKey = await unlockVaultWithPassphrase(metadata, 'initial-passphrase-99');
+    expect(await unsealVaultItem(envelope, unlockedKey)).toEqual(note);
+
+    const { updatedMetadata, masterKey: recoveredKey } = await recoverVaultAndResetPassphrase(
+      metadata,
+      recoveryKey,
+      'brand-new-passphrase-42',
+    );
+    expect(await unsealVaultItem(envelope, recoveredKey)).toEqual(note);
+
+    await expect(
+      unlockVaultWithPassphrase(updatedMetadata, 'initial-passphrase-99'),
+    ).rejects.toThrow();
+    const reUnlocked = await unlockVaultWithPassphrase(updatedMetadata, 'brand-new-passphrase-42');
+    expect(await unsealVaultItem(envelope, reUnlocked)).toEqual(note);
+  });
+
+  it('generates a valid offline PDF recovery kit containing the recovery key', () => {
+    const pdfBytes = buildRecoveryKitPdfBytes({
+      vaultId: '12345678-abcd-ef00-1234-567890abcdef',
+      createdAt: '2026-12-10T06:00:00.000Z',
+      recoveryKey: 'PCTX-ABCD-EFGH-JKLM-NPQR-STUV-WXYZ',
+    });
+    const text = new TextDecoder().decode(pdfBytes);
+    expect(text.startsWith('%PDF-1.4')).toBe(true);
+    expect(text).toContain('PCTX-ABCD-EFGH-JKLM-NPQR-STUV-WXYZ');
+    expect(text.trim().endsWith('%%EOF')).toBe(true);
   });
 });

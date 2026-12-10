@@ -2,12 +2,16 @@
   "compilerOptions": {
     "target": "ES2022",
     "module": "CommonJS",
-    "moduleResolution": "node",
+    "moduleResolution": "Node",
+    "lib": ["ES2022"],
+    "rootDir": "..",
     "outDir": "../dist-electron",
-    "rootDir": ".",
     "strict": true,
     "esModuleInterop": true,
-    "skipLibCheck": true
+    "skipLibCheck": true,
+    "forceConsistentCasingInFileNames": true,
+    "resolveJsonModule": true,
+    "types": ["node"]
   },
-  "include": ["main/**/*", "preload/**/*"]
+  "include": ["./**/*.ts", "../src/shared/types/**/*.ts"]
 }

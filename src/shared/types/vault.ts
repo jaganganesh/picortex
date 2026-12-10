@@ -81,3 +81,20 @@ export interface DecryptedVaultState {
   tasks: TaskItem[];
   events: CalendarEvent[];
 }
+
+export interface WrappedKeySlot {
+  salt: string;
+  iv: string;
+  wrappedKey: string;
+}
+
+export interface VaultMetadata {
+  version: 1;
+  vaultId: string;
+  createdAt: string;
+  updatedAt: string;
+  /** Slot 1: Master Vault Key wrapped with user's passphrase */
+  passphraseSlot: WrappedKeySlot;
+  /** Slot 2: Master Vault Key wrapped with the offline Recovery Key */
+  recoverySlot: WrappedKeySlot;
+}

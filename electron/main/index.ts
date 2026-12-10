@@ -1,5 +1,6 @@
 import { app, BrowserWindow, shell } from 'electron';
 import path from 'node:path';
+import { registerVaultIpcHandlers } from './ipcHandlers';
 
 process.env.DIST_ELECTRON = path.join(__dirname, '..');
 process.env.DIST = path.join(process.env.DIST_ELECTRON, '../dist');
@@ -37,6 +38,7 @@ function createWindow(): void {
 }
 
 app.whenReady().then(() => {
+  registerVaultIpcHandlers();
   createWindow();
 
   app.on('activate', () => {
