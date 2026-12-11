@@ -53,10 +53,22 @@ export function useVault(params: {
   useEffect(() => {
     let active = true;
     (async () => {
-      const items = await Promise.all(
+      const settled = await Promise.allSettled(
         initialEnvelopes.map((env) => unsealVaultItem(env, masterKey)),
       );
       if (!active) return;
+
+      const items: VaultItem[] = [];
+      for (const result of settled) {
+        if (result.status === 'fulfilled') {
+          items.push(result.value);
+        } else {
+          console.warn(
+            'Skipped envelope that could not be decrypted with current key:',
+            result.reason,
+          );
+        }
+      }
 
       setVault({
         journals: items
