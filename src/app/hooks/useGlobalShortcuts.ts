@@ -5,6 +5,8 @@ export type WorkspaceSection = 'journal' | 'notes' | 'tasks' | 'calendar' | 'gra
 interface GlobalShortcutHandlers {
   onOpenPalette: () => void;
   onSelectSection: (section: WorkspaceSection) => void;
+  onCreateQuickTask: () => void;
+  onToggleTheme: () => void;
   onLockVault: () => void;
   onToggleInspector: () => void;
 }
@@ -20,24 +22,41 @@ const SECTION_BY_DIGIT: Record<string, WorkspaceSection> = {
 export function useGlobalShortcuts({
   onOpenPalette,
   onSelectSection,
+  onCreateQuickTask,
+  onToggleTheme,
   onLockVault,
   onToggleInspector,
 }: GlobalShortcutHandlers): void {
   useEffect(() => {
     const handleKeyDown = (event: KeyboardEvent) => {
       const mod = event.ctrlKey || event.metaKey;
+      const key = event.key.toLowerCase();
 
       // Ctrl/Cmd + Shift + P -> Command Palette
-      if (mod && event.shiftKey && event.key.toLowerCase() === 'p') {
+      if (mod && event.shiftKey && !event.altKey && key === 'p') {
         event.preventDefault();
         onOpenPalette();
         return;
       }
 
       // Ctrl/Cmd + K -> Command Palette
-      if (mod && !event.shiftKey && event.key.toLowerCase() === 'k') {
+      if (mod && !event.shiftKey && !event.altKey && key === 'k') {
         event.preventDefault();
         onOpenPalette();
+        return;
+      }
+
+      // Ctrl/Cmd + T -> New Task (Joplin-style shortcut)
+      if (mod && !event.shiftKey && !event.altKey && key === 't') {
+        event.preventDefault();
+        onCreateQuickTask();
+        return;
+      }
+
+      // Ctrl/Cmd + Shift + D -> Toggle Dark / Light Mode
+      if (mod && event.shiftKey && !event.altKey && key === 'd') {
+        event.preventDefault();
+        onToggleTheme();
         return;
       }
 
@@ -49,14 +68,14 @@ export function useGlobalShortcuts({
       }
 
       // Ctrl/Cmd + Shift + E -> E2EE Ciphertext Inspector
-      if (mod && event.shiftKey && event.key.toLowerCase() === 'e') {
+      if (mod && event.shiftKey && !event.altKey && key === 'e') {
         event.preventDefault();
         onToggleInspector();
         return;
       }
 
       // Ctrl/Cmd + Shift + L -> Lock Vault
-      if (mod && event.shiftKey && event.key.toLowerCase() === 'l') {
+      if (mod && event.shiftKey && !event.altKey && key === 'l') {
         event.preventDefault();
         onLockVault();
       }
@@ -64,5 +83,12 @@ export function useGlobalShortcuts({
 
     window.addEventListener('keydown', handleKeyDown);
     return () => window.removeEventListener('keydown', handleKeyDown);
-  }, [onOpenPalette, onSelectSection, onLockVault, onToggleInspector]);
+  }, [
+    onOpenPalette,
+    onSelectSection,
+    onCreateQuickTask,
+    onToggleTheme,
+    onLockVault,
+    onToggleInspector,
+  ]);
 }

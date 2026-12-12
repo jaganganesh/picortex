@@ -1,5 +1,6 @@
 import type { VaultItem } from '../types/vault';
 import { countWords } from './markdownCodec';
+import { BUILTIN_NOTE_TEMPLATES, TEMPLATE_NOTEBOOK_NAME } from './noteTemplates';
 
 export function createSeedVaultItems(now = new Date()): VaultItem[] {
   const iso = now.toISOString();
@@ -7,6 +8,18 @@ export function createSeedVaultItems(now = new Date()): VaultItem[] {
 
   const journalBody =
     'Welcome to your Morning Pages. Write freely each morning—every entry is stored as its own encrypted Markdown file.';
+
+  const seededTemplates: VaultItem[] = BUILTIN_NOTE_TEMPLATES.map((tpl) => ({
+    id: tpl.id,
+    kind: 'note',
+    title: tpl.defaultTitle || tpl.name,
+    notebook: TEMPLATE_NOTEBOOK_NAME,
+    tags: tpl.tags,
+    pinned: false,
+    createdAt: iso,
+    updatedAt: iso,
+    content: tpl.content,
+  }));
 
   return [
     {
@@ -24,7 +37,7 @@ export function createSeedVaultItems(now = new Date()): VaultItem[] {
       id: 'welcome',
       kind: 'note',
       title: 'Welcome to Picortex',
-      notebook: 'Getting Started',
+      notebook: 'Inbox',
       tags: ['picortex', 'e2ee'],
       pinned: true,
       createdAt: iso,
@@ -55,5 +68,6 @@ export function createSeedVaultItems(now = new Date()): VaultItem[] {
         { id: 'sub_2', title: 'Inspect an encrypted *.md.enc.json file', completed: false },
       ],
     },
+    ...seededTemplates,
   ];
 }

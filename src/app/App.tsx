@@ -1,4 +1,4 @@
-import React, { useCallback, useEffect, useMemo, useState } from 'react';
+import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import {
   BookOpen,
   Calendar,
@@ -11,10 +11,16 @@ import {
 } from 'lucide-react';
 import { VaultGate } from '../features/auth/VaultGate';
 import { CommandPalette } from '../features/command-palette/CommandPalette';
+import { INBOX_NOTEBOOK_NAME } from '../features/notes/NotebooksSidebar';
 import { NotesView } from '../features/notes/NotesView';
 import { E2eeInspectorModal } from '../features/settings/E2eeInspectorModal';
 import { AppHeader } from '../shared/components/AppHeader';
 import { AppRail } from '../shared/components/AppRail';
+import {
+  BUILTIN_NOTE_TEMPLATES,
+  isNoteInTemplateNotebook,
+  TEMPLATE_NOTEBOOK_NAME,
+} from '../shared/lib/noteTemplates';
 import type {
   EncryptedEnvelope,
   NoteItem,
@@ -56,42 +62,70 @@ function WorkspaceShell({
   const [paletteOpen, setPaletteOpen] = useState(false);
   const [inspectorOpen, setInspectorOpen] = useState(false);
   const [selectedItemId, setSelectedItemId] = useState<string | null>(null);
+  const [focusTitleNoteId, setFocusTitleNoteId] = useState<string | null>(null);
+  const seededTemplatesRef = useRef(false);
+
+  // One-time migration for existing vaults created before default Template notes existed
+  useEffect(() => {
+    if (seededTemplatesRef.current) return;
+    if (localStorage.getItem('picortex.templates_seeded') === '1') {
+      seededTemplatesRef.current = true;
+      return;
+    }
+    const totalLoaded =
+      vault.journals.length + vault.notes.length + vault.tasks.length + vault.events.length;
+    if (totalLoaded === 0) return;
+
+    seededTemplatesRef.current = true;
+    localStorage.setItem('picortex.templates_seeded', '1');
+
+    const alreadyHasTemplateNotes = vault.notes.some((n) => isNoteInTemplateNotebook(n.notebook));
+    if (!alreadyHasTemplateNotes) {
+      const now = new Date().toISOString();
+      for (const tpl of BUILTIN_NOTE_TEMPLATES) {
+        upsertItem({
+          id: tpl.id,
+          kind: 'note',
+          title: tpl.defaultTitle || tpl.name,
+          notebook: TEMPLATE_NOTEBOOK_NAME,
+          tags: tpl.tags,
+          pinned: false,
+          createdAt: now,
+          updatedAt: now,
+          content: tpl.content,
+        });
+      }
+    }
+  }, [vault, upsertItem]);
 
   const handleLock = useCallback(async () => {
     await flushPendingWrites();
     onLockVault();
   }, [flushPendingWrites, onLockVault]);
 
-  useGlobalShortcuts({
-    onOpenPalette: useCallback(() => setPaletteOpen((prev) => !prev), []),
-    onSelectSection: useCallback((section) => {
-      setActiveSection(section);
-      setSelectedItemId(null);
-    }, []),
-    onLockVault: useCallback(() => {
-      void handleLock();
-    }, [handleLock]),
-    onToggleInspector: useCallback(() => setInspectorOpen((prev) => !prev), []),
-  });
-
   const handleCreateQuickNote = useCallback(() => {
     const now = new Date().toISOString();
-    const id = crypto.randomUUID().slice(0, 8);
+    const bytes = new Uint8Array(6);
+    crypto.getRandomValues(bytes);
+    const hex = Array.from(bytes, (b) => b.toString(16).padStart(2, '0')).join('');
+    const id = `note_${Date.now()}_${hex}`;
+
     const newNote: NoteItem = {
       id,
       kind: 'note',
-      title: `Quick Note ${vault.notes.length + 1}`,
-      notebook: 'General',
-      tags: ['quick-note'],
+      title: '',
+      notebook: INBOX_NOTEBOOK_NAME,
+      tags: [],
       pinned: false,
       createdAt: now,
       updatedAt: now,
-      content: `# Quick Note ${vault.notes.length + 1}\n\nEncrypted locally with AES-256-GCM.`,
+      content: '',
     };
     upsertItem(newNote);
     setActiveSection('notes');
     setSelectedItemId(newNote.id);
-  }, [vault.notes.length, upsertItem]);
+    setFocusTitleNoteId(newNote.id);
+  }, [upsertItem]);
 
   const handleCreateQuickTask = useCallback(() => {
     const now = new Date().toISOString();
@@ -102,33 +136,49 @@ function WorkspaceShell({
       title: `Action item #${vault.tasks.length + 1}`,
       completed: false,
       priority: 'p2',
-      project: 'General',
+      project: INBOX_NOTEBOOK_NAME,
       tags: ['action'],
       subtasks: [],
       createdAt: now,
       updatedAt: now,
-      notes: 'Created from Command Palette.',
+      notes: 'Created from shortcut or Command Palette.',
     };
     upsertItem(newTask);
     setActiveSection('tasks');
     setSelectedItemId(newTask.id);
   }, [vault.tasks.length, upsertItem]);
 
+  useGlobalShortcuts({
+    onOpenPalette: useCallback(() => setPaletteOpen((prev) => !prev), []),
+    onSelectSection: useCallback((section) => {
+      setActiveSection(section);
+      setSelectedItemId(null);
+    }, []),
+    onCreateQuickTask: handleCreateQuickTask,
+    onToggleTheme,
+    onLockVault: useCallback(() => {
+      void handleLock();
+    }, [handleLock]),
+    onToggleInspector: useCallback(() => setInspectorOpen((prev) => !prev), []),
+  });
+
   const handleSelectVaultItem = useCallback((item: VaultItem) => {
     setActiveSection(item.kind === 'event' ? 'calendar' : (`${item.kind}s` as WorkspaceSection));
     setSelectedItemId(item.id);
   }, []);
 
-  const counts = useMemo<Record<WorkspaceSection, number>>(
-    () => ({
+  const counts = useMemo<Record<WorkspaceSection, number>>(() => {
+    const regularNotesCount = vault.notes.filter(
+      (n) => !isNoteInTemplateNotebook(n.notebook),
+    ).length;
+    return {
       journal: vault.journals.length,
-      notes: vault.notes.length,
+      notes: regularNotesCount,
       tasks: vault.tasks.filter((t) => !t.completed).length,
       calendar: vault.events.length,
-      graph: vault.journals.length + vault.notes.length + vault.tasks.length + vault.events.length,
-    }),
-    [vault],
-  );
+      graph: vault.journals.length + regularNotesCount + vault.tasks.length + vault.events.length,
+    };
+  }, [vault]);
 
   const totalEncryptedFiles = Object.keys(envelopesByPath).length;
 
@@ -161,6 +211,8 @@ function WorkspaceShell({
             <NotesView
               notes={vault.notes}
               selectedNoteId={selectedItemId}
+              focusTitleOnMountId={focusTitleNoteId}
+              onClearFocusTitle={() => setFocusTitleNoteId(null)}
               onSelectNoteId={setSelectedItemId}
               onUpsertNote={upsertItem}
               onDeleteNote={deleteItem}
@@ -189,7 +241,7 @@ function WorkspaceShell({
                   <button
                     type="button"
                     onClick={handleCreateQuickNote}
-                    className="inline-flex items-center gap-1.5 rounded-2xl bg-primary px-3.5 py-2 text-xs font-semibold text-on-primary shadow-xs transition hover:opacity-95"
+                    className="inline-flex items-center gap-1.5 rounded-2xl bg-primary px-3.5 py-2 text-xs font-semibold text-on-primary shadow-xs transition-opacity hover:opacity-95"
                   >
                     <FilePlus2 className="h-3.5 w-3.5" />
                     New Note
@@ -197,7 +249,7 @@ function WorkspaceShell({
                   <button
                     type="button"
                     onClick={handleCreateQuickTask}
-                    className="inline-flex items-center gap-1.5 rounded-2xl bg-secondary-container px-3.5 py-2 text-xs font-semibold text-on-secondary-container transition hover:opacity-95"
+                    className="inline-flex items-center gap-1.5 rounded-2xl bg-secondary-container px-3.5 py-2 text-xs font-semibold text-on-secondary-container transition-opacity hover:opacity-95"
                   >
                     <Plus className="h-3.5 w-3.5" />
                     New Task
@@ -205,7 +257,7 @@ function WorkspaceShell({
                   <button
                     type="button"
                     onClick={() => setInspectorOpen(true)}
-                    className="inline-flex items-center gap-1.5 rounded-2xl border border-outline-variant/60 bg-surface px-3.5 py-2 text-xs font-medium text-on-surface transition hover:bg-surface-container"
+                    className="inline-flex items-center gap-1.5 rounded-2xl border border-outline-variant/60 bg-surface px-3.5 py-2 text-xs font-medium text-on-surface transition-colors hover:bg-surface-container"
                   >
                     <ShieldCheck className="h-3.5 w-3.5 text-primary" />
                     Inspect Ciphertext

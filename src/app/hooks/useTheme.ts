@@ -1,8 +1,10 @@
-import { useCallback, useEffect, useState } from 'react';
+import { useCallback, useEffect, useRef, useState } from 'react';
 
 export type ThemeMode = 'light' | 'dark';
 
 const STORAGE_KEY = 'picortex.theme';
+const TRANSITION_CLASS = 'theme-transitioning';
+const TRANSITION_MS = 300;
 
 export function useTheme(): {
   theme: ThemeMode;
@@ -15,10 +17,38 @@ export function useTheme(): {
     return window.matchMedia('(prefers-color-scheme: dark)').matches ? 'dark' : 'light';
   });
 
+  const isInitialMount = useRef(true);
+  const cleanupTimerRef = useRef<number | null>(null);
+
   useEffect(() => {
-    document.documentElement.dataset.theme = theme;
+    const root = document.documentElement;
+
+    if (!isInitialMount.current) {
+      root.classList.add(TRANSITION_CLASS);
+      if (cleanupTimerRef.current !== null) {
+        window.clearTimeout(cleanupTimerRef.current);
+      }
+      cleanupTimerRef.current = window.setTimeout(() => {
+        root.classList.remove(TRANSITION_CLASS);
+        cleanupTimerRef.current = null;
+      }, TRANSITION_MS);
+    } else {
+      isInitialMount.current = false;
+    }
+
+    root.dataset.theme = theme;
+    root.classList.toggle('dark', theme === 'dark');
+    root.style.colorScheme = theme;
     localStorage.setItem(STORAGE_KEY, theme);
   }, [theme]);
+
+  useEffect(() => {
+    return () => {
+      if (cleanupTimerRef.current !== null) {
+        window.clearTimeout(cleanupTimerRef.current);
+      }
+    };
+  }, []);
 
   const setTheme = useCallback((mode: ThemeMode) => {
     setThemeState(mode);

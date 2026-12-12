@@ -32,9 +32,11 @@ interface CommandPaletteProps {
   onLockVault: () => void;
 }
 
+type PaletteGroup = 'Actions' | 'Navigation' | 'Notes' | 'Tasks' | 'Journal & Events';
+
 interface PaletteEntry {
   id: string;
-  group: 'Actions' | 'Navigation' | 'Vault Items';
+  group: PaletteGroup;
   title: string;
   subtitle: string;
   shortcut?: string;
@@ -42,6 +44,8 @@ interface PaletteEntry {
   icon: React.ComponentType<{ className?: string }>;
   onSelect: () => void;
 }
+
+const GROUP_ORDER: PaletteGroup[] = ['Actions', 'Navigation', 'Notes', 'Tasks', 'Journal & Events'];
 
 export function CommandPalette({
   open,
@@ -75,6 +79,7 @@ export function CommandPalette({
         group: 'Actions',
         title: 'Create New Encrypted Note',
         subtitle: 'Creates an atomic note_*.md.enc.json file',
+        shortcut: 'Ctrl+N',
         keywords: 'new note create markdown write',
         icon: FilePlus2,
         onSelect: () => {
@@ -87,6 +92,7 @@ export function CommandPalette({
         group: 'Actions',
         title: 'Create New Task',
         subtitle: 'Creates an atomic task_*.md.enc.json file',
+        shortcut: 'Ctrl+T',
         keywords: 'new task todo add action',
         icon: Plus,
         onSelect: () => {
@@ -112,6 +118,7 @@ export function CommandPalette({
         group: 'Actions',
         title: theme === 'dark' ? 'Switch to Light Theme' : 'Switch to Dark Theme',
         subtitle: 'Material Design 3 Purple tonal surface palette',
+        shortcut: 'Ctrl+Shift+D',
         keywords: 'theme dark light mode purple appearance',
         icon: theme === 'dark' ? Sun : Moon,
         onSelect: () => {
@@ -202,22 +209,36 @@ export function CommandPalette({
       },
     ];
 
-    const items: PaletteEntry[] = [
-      ...vault.notes.map((note) => ({
-        id: `item-note-${note.id}`,
-        group: 'Vault Items' as const,
-        title: note.title || 'Untitled Note',
-        subtitle: `Note • ${note.notebook}${note.tags.length ? ` • #${note.tags.join(' #')}` : ''}`,
-        keywords: `${note.title} ${note.notebook} ${note.tags.join(' ')} ${note.content.slice(0, 120)}`,
-        icon: FileText,
-        onSelect: () => {
-          onSelectVaultItem(note);
-          onClose();
-        },
-      })),
+    const noteEntries: PaletteEntry[] = vault.notes.map((note) => ({
+      id: `item-note-${note.id}`,
+      group: 'Notes',
+      title: note.title.trim() || 'Untitled',
+      subtitle: `${note.notebook || 'General'}${note.tags.length ? ` • #${note.tags.join(' #')}` : ''}`,
+      keywords: `${note.title} ${note.notebook} ${note.tags.join(' ')} ${note.content.slice(0, 120)}`,
+      icon: FileText,
+      onSelect: () => {
+        onSelectVaultItem(note);
+        onClose();
+      },
+    }));
+
+    const taskEntries: PaletteEntry[] = vault.tasks.map((task) => ({
+      id: `item-task-${task.id}`,
+      group: 'Tasks',
+      title: task.title,
+      subtitle: `${task.priority.toUpperCase()}${task.project ? ` • @${task.project}` : ''}`,
+      keywords: `${task.title} ${task.project ?? ''} ${task.tags.join(' ')}`,
+      icon: CheckSquare,
+      onSelect: () => {
+        onSelectVaultItem(task);
+        onClose();
+      },
+    }));
+
+    const otherEntries: PaletteEntry[] = [
       ...vault.journals.map((journal) => ({
         id: `item-journal-${journal.id}`,
-        group: 'Vault Items' as const,
+        group: 'Journal & Events' as const,
         title: journal.title,
         subtitle: `Morning Pages • ${journal.date} • ${journal.wordCount} words`,
         keywords: `${journal.title} ${journal.date} journal morning pages`,
@@ -227,21 +248,9 @@ export function CommandPalette({
           onClose();
         },
       })),
-      ...vault.tasks.map((task) => ({
-        id: `item-task-${task.id}`,
-        group: 'Vault Items' as const,
-        title: task.title,
-        subtitle: `Task • ${task.priority.toUpperCase()}${task.project ? ` • @${task.project}` : ''}`,
-        keywords: `${task.title} ${task.project ?? ''} ${task.tags.join(' ')}`,
-        icon: CheckSquare,
-        onSelect: () => {
-          onSelectVaultItem(task);
-          onClose();
-        },
-      })),
       ...vault.events.map((ev) => ({
         id: `item-event-${ev.id}`,
-        group: 'Vault Items' as const,
+        group: 'Journal & Events' as const,
         title: ev.title,
         subtitle: `Event • ${ev.date}${ev.startTime ? ` at ${ev.startTime}` : ''}`,
         keywords: `${ev.title} ${ev.date} ${ev.tags.join(' ')}`,
@@ -253,7 +262,7 @@ export function CommandPalette({
       })),
     ];
 
-    return [...actions, ...navigation, ...items];
+    return [...actions, ...navigation, ...noteEntries, ...taskEntries, ...otherEntries];
   }, [
     vault,
     theme,
@@ -275,6 +284,23 @@ export function CommandPalette({
       return tokens.every((tok) => haystack.includes(tok));
     });
   }, [allEntries, query]);
+
+  const groupedSections = useMemo(() => {
+    const sections: Array<{
+      group: PaletteGroup;
+      items: Array<{ entry: PaletteEntry; flatIdx: number }>;
+    }> = [];
+    let cursor = 0;
+
+    for (const group of GROUP_ORDER) {
+      const matches = filtered.filter((e) => e.group === group);
+      if (matches.length === 0) continue;
+      const items = matches.map((entry) => ({ entry, flatIdx: cursor++ }));
+      sections.push({ group, items });
+    }
+
+    return sections;
+  }, [filtered]);
 
   useEffect(() => {
     setSelectedIndex(0);
@@ -330,69 +356,80 @@ export function CommandPalette({
             placeholder="Type a command or search decrypted vault items..."
             className="w-full bg-transparent text-sm text-on-surface placeholder:text-on-surface-variant/70 focus:outline-none"
           />
-          <kbd className="rounded-lg bg-surface-container-highest px-2 py-0.5 font-mono text-[10px] text-on-surface-variant">
+          <kbd className="rounded-lg bg-surface-container-highest px-2 py-0.5 font-mono text-xs text-on-surface-variant">
             ESC
           </kbd>
         </div>
 
-        {/* Results List */}
-        <div className="max-h-80 overflow-y-auto p-2">
-          {filtered.length === 0 ? (
-            <div className="py-10 text-center text-xs text-on-surface-variant">
+        {/* Grouped Results List with Section Borders */}
+        <div className="max-h-96 overflow-y-auto p-2">
+          {groupedSections.length === 0 ? (
+            <div className="py-10 text-center text-sm text-on-surface-variant">
               No matching commands or vault items for “{query}”.
             </div>
           ) : (
-            filtered.map((entry, idx) => {
-              const Icon = entry.icon;
-              const isSelected = idx === selectedIndex;
-              return (
-                <button
-                  key={entry.id}
-                  type="button"
-                  onMouseEnter={() => setSelectedIndex(idx)}
-                  onClick={entry.onSelect}
-                  className={`flex w-full items-center justify-between gap-3 rounded-2xl px-3 py-2.5 text-left transition ${
-                    isSelected
-                      ? 'bg-secondary-container text-on-secondary-container'
-                      : 'text-on-surface hover:bg-surface-container'
-                  }`}
-                >
-                  <div className="flex min-w-0 items-center gap-3">
-                    <div
-                      className={`flex h-8 w-8 shrink-0 items-center justify-center rounded-xl ${
-                        isSelected
-                          ? 'bg-primary text-on-primary'
-                          : 'bg-surface-container text-on-surface-variant'
-                      }`}
-                    >
-                      <Icon className="h-4 w-4" />
-                    </div>
-                    <div className="min-w-0">
-                      <div className="truncate text-xs font-semibold">{entry.title}</div>
-                      <div
-                        className={`truncate text-[11px] ${
-                          isSelected ? 'text-on-secondary-container/80' : 'text-on-surface-variant'
+            groupedSections.map(({ group, items }, sectionIdx) => (
+              <div
+                key={group}
+                className={sectionIdx > 0 ? 'mt-2 border-t border-outline-variant/45 pt-2' : ''}
+              >
+                <div className="px-3 pb-1 text-xs font-semibold tracking-wider text-on-surface-variant uppercase">
+                  {group}
+                </div>
+                <div className="space-y-0.5">
+                  {items.map(({ entry, flatIdx }) => {
+                    const Icon = entry.icon;
+                    const isSelected = flatIdx === selectedIndex;
+                    return (
+                      <button
+                        key={entry.id}
+                        type="button"
+                        onMouseEnter={() => setSelectedIndex(flatIdx)}
+                        onClick={entry.onSelect}
+                        className={`flex w-full items-center justify-between gap-3 rounded-2xl px-3 py-2 text-left transition-colors ${
+                          isSelected
+                            ? 'bg-secondary-container text-on-secondary-container'
+                            : 'text-on-surface hover:bg-surface-container'
                         }`}
                       >
-                        {entry.subtitle}
-                      </div>
-                    </div>
-                  </div>
+                        <div className="flex min-w-0 items-center gap-3">
+                          <div
+                            className={`flex h-8 w-8 shrink-0 items-center justify-center rounded-xl ${
+                              isSelected
+                                ? 'bg-primary text-on-primary'
+                                : 'bg-surface-container text-on-surface-variant'
+                            }`}
+                          >
+                            <Icon className="h-4 w-4" />
+                          </div>
+                          <div className="min-w-0">
+                            <div className="truncate text-sm font-semibold">{entry.title}</div>
+                            <div
+                              className={`truncate text-xs ${
+                                isSelected
+                                  ? 'text-on-secondary-container/80'
+                                  : 'text-on-surface-variant'
+                              }`}
+                            >
+                              {entry.subtitle}
+                            </div>
+                          </div>
+                        </div>
 
-                  <div className="flex shrink-0 items-center gap-2">
-                    <span className="rounded-full bg-surface-container/80 px-2 py-0.5 text-[10px] text-on-surface-variant">
-                      {entry.group}
-                    </span>
-                    {entry.shortcut && (
-                      <kbd className="rounded bg-surface-container-highest px-1.5 py-0.5 font-mono text-[10px] text-on-surface-variant">
-                        {entry.shortcut}
-                      </kbd>
-                    )}
-                    {isSelected && <CornerDownLeft className="h-3.5 w-3.5 text-primary" />}
-                  </div>
-                </button>
-              );
-            })
+                        <div className="flex shrink-0 items-center gap-2">
+                          {entry.shortcut && (
+                            <kbd className="rounded-md border border-outline-variant/50 bg-surface-container-highest px-2 py-0.5 font-mono text-[11px] font-medium text-on-surface">
+                              {entry.shortcut}
+                            </kbd>
+                          )}
+                          {isSelected && <CornerDownLeft className="h-3.5 w-3.5 text-primary" />}
+                        </div>
+                      </button>
+                    );
+                  })}
+                </div>
+              </div>
+            ))
           )}
         </div>
       </div>
