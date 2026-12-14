@@ -54,9 +54,11 @@ export function serializeVaultItemToMarkdown(item: VaultItem): string {
 
   switch (item.kind) {
     case 'journal':
+      // Inside serializeVaultItemToMarkdown -> case 'journal':
       return [
         ...baseLines,
         `date: ${escapeYamlString(item.date)}`,
+        ...(item.mood ? [`mood: ${escapeYamlString(item.mood)}`] : []),
         `wordCount: ${item.wordCount}`,
         '---',
         '',
@@ -177,6 +179,7 @@ export function parseMarkdownToVaultItem(markdown: string): VaultItem {
   switch (kind) {
     case 'journal': {
       const date = parseScalar(meta.date ?? id);
+      const mood = meta.mood ? parseScalar(meta.mood) : undefined;
       const wordCount = meta.wordCount ? Number(meta.wordCount) : countWords(body);
       const entry: JournalEntry = {
         id,
@@ -186,6 +189,7 @@ export function parseMarkdownToVaultItem(markdown: string): VaultItem {
         createdAt,
         updatedAt,
         date,
+        ...(mood ? { mood } : {}),
         content: body,
         wordCount,
       };

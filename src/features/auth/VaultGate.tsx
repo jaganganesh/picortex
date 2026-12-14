@@ -10,9 +10,12 @@ import {
   FolderLock,
   KeyRound,
   Lock,
+  Moon,
   ShieldCheck,
   Sparkles,
+  Sun,
 } from 'lucide-react';
+import type { ThemeMode } from '../../app/hooks/useTheme';
 import {
   createDualSlotVault,
   recoverVaultAndResetPassphrase,
@@ -26,6 +29,8 @@ import type { EncryptedEnvelope, VaultMetadata } from '../../shared/types/vault'
 interface VaultGateProps {
   vaultDir: string;
   metadata: VaultMetadata | null;
+  theme: ThemeMode;
+  onToggleTheme: () => void;
   onUnlocked: (params: {
     metadata: VaultMetadata;
     masterKey: CryptoKey;
@@ -33,7 +38,13 @@ interface VaultGateProps {
   }) => void;
 }
 
-export const VaultGate: React.FC<VaultGateProps> = ({ vaultDir, metadata, onUnlocked }) => {
+export const VaultGate: React.FC<VaultGateProps> = ({
+  vaultDir,
+  metadata,
+  theme,
+  onToggleTheme,
+  onUnlocked,
+}) => {
   const [mode, setMode] = useState<'unlock' | 'create' | 'recover'>(metadata ? 'unlock' : 'create');
   const [passphrase, setPassphrase] = useState('');
   const [confirmPassphrase, setConfirmPassphrase] = useState('');
@@ -160,29 +171,44 @@ export const VaultGate: React.FC<VaultGateProps> = ({ vaultDir, metadata, onUnlo
     setDownloadedPdf(true);
   };
 
+  const renderThemeToggle = () => (
+    <button
+      type="button"
+      onClick={onToggleTheme}
+      title={theme === 'dark' ? 'Switch to Light Mode' : 'Switch to Dark Mode'}
+      aria-label={theme === 'dark' ? 'Switch to Light Mode' : 'Switch to Dark Mode'}
+      className="absolute top-4 right-4 flex h-9 w-9 items-center justify-center rounded-full border border-outline-variant/50 bg-surface-container-low text-on-surface-variant transition hover:bg-surface-container-highest hover:text-on-surface"
+    >
+      {theme === 'dark' ? <Sun className="h-4 w-4" /> : <Moon className="h-4 w-4" />}
+    </button>
+  );
+
   if (pendingSetup) {
     return (
-      <div className="flex min-h-screen items-center justify-center bg-[#FDF7FF] p-4 text-[#1D1B20]">
-        <div className="w-full max-w-lg rounded-3xl border border-[#CAC4D0]/60 bg-[#F7F2FA] p-7 shadow-sm">
+      <div className="relative flex min-h-screen items-center justify-center bg-surface p-4 text-on-surface transition-colors">
+        {renderThemeToggle()}
+        <div className="w-full max-w-lg rounded-3xl border border-outline-variant/60 bg-surface-container-low p-7 shadow-sm">
           <div className="mb-4 flex items-center gap-3">
-            <div className="flex h-11 w-11 items-center justify-center rounded-2xl bg-[#EADDFF] text-[#21005D]">
+            <div className="flex h-11 w-11 items-center justify-center rounded-2xl bg-primary-container text-on-primary-container">
               <ShieldCheck className="h-6 w-6" />
             </div>
             <div>
-              <h1 className="text-lg font-semibold tracking-tight">Save Your Recovery Kit</h1>
-              <p className="text-xs text-[#49454F]">
+              <h1 className="text-lg font-semibold tracking-tight text-on-surface">
+                Save Your Recovery Kit
+              </h1>
+              <p className="text-xs text-on-surface-variant">
                 Zero-knowledge encryption means only you can unlock your vault.
               </p>
             </div>
           </div>
 
-          <div className="my-5 rounded-2xl border border-[#6750A4]/30 bg-[#EADDFF]/45 p-4">
-            <div className="mb-1.5 flex items-center justify-between text-xs font-medium text-[#21005D]">
+          <div className="my-5 rounded-2xl border border-primary/30 bg-primary-container/45 p-4">
+            <div className="mb-1.5 flex items-center justify-between text-xs font-medium text-on-primary-container">
               <span>MASTER RECOVERY KEY</span>
               <button
                 type="button"
                 onClick={handleCopyRecovery}
-                className="inline-flex items-center gap-1 rounded-full bg-white/80 px-2.5 py-1 text-xs font-medium text-[#6750A4] transition hover:bg-white"
+                className="inline-flex items-center gap-1 rounded-full bg-surface px-2.5 py-1 text-xs font-medium text-primary transition hover:bg-surface-container-high"
               >
                 {copiedRecovery ? (
                   <Check className="h-3.5 w-3.5" />
@@ -192,7 +218,7 @@ export const VaultGate: React.FC<VaultGateProps> = ({ vaultDir, metadata, onUnlo
                 {copiedRecovery ? 'Copied' : 'Copy'}
               </button>
             </div>
-            <code className="block break-all font-mono text-sm font-semibold tracking-wider text-[#21005D]">
+            <code className="block break-all font-mono text-sm font-semibold tracking-wider text-on-primary-container">
               {pendingSetup.recoveryKey}
             </code>
           </div>
@@ -200,7 +226,7 @@ export const VaultGate: React.FC<VaultGateProps> = ({ vaultDir, metadata, onUnlo
           <button
             type="button"
             onClick={handleDownloadPdf}
-            className="mb-3 flex w-full items-center justify-center gap-2 rounded-full border border-[#6750A4] bg-white px-5 py-2.5 text-sm font-medium text-[#6750A4] transition hover:bg-[#EADDFF]/40"
+            className="mb-3 flex w-full items-center justify-center gap-2 rounded-full border border-primary bg-surface px-5 py-2.5 text-sm font-medium text-primary transition hover:bg-primary-container/40"
           >
             <Download className="h-4 w-4" />
             {downloadedPdf
@@ -217,7 +243,7 @@ export const VaultGate: React.FC<VaultGateProps> = ({ vaultDir, metadata, onUnlo
                 envelopes: pendingSetup.envelopes,
               })
             }
-            className="flex w-full items-center justify-center gap-2 rounded-full bg-[#6750A4] px-5 py-2.5 text-sm font-medium text-white shadow-sm transition hover:bg-[#584293]"
+            className="flex w-full items-center justify-center gap-2 rounded-full bg-primary px-5 py-2.5 text-sm font-medium text-on-primary shadow-sm transition hover:opacity-95"
           >
             <Sparkles className="h-4 w-4" />
             Enter Picortex Workspace
@@ -228,14 +254,15 @@ export const VaultGate: React.FC<VaultGateProps> = ({ vaultDir, metadata, onUnlo
   }
 
   return (
-    <div className="flex min-h-screen items-center justify-center bg-[#FDF7FF] p-4 text-[#1D1B20]">
-      <div className="w-full max-w-md rounded-3xl border border-[#CAC4D0]/60 bg-[#F7F2FA] p-7 shadow-sm">
+    <div className="relative flex min-h-screen items-center justify-center bg-surface p-4 text-on-surface transition-colors">
+      {renderThemeToggle()}
+      <div className="w-full max-w-md rounded-3xl border border-outline-variant/60 bg-surface-container-low p-7 shadow-sm">
         <div className="mb-6 flex flex-col items-center text-center">
-          <div className="mb-3 flex h-12 w-12 items-center justify-center rounded-2xl bg-[#EADDFF] text-[#21005D]">
+          <div className="mb-3 flex h-12 w-12 items-center justify-center rounded-2xl bg-primary-container text-on-primary-container">
             <Lock className="h-6 w-6" />
           </div>
-          <h1 className="text-xl font-semibold tracking-tight">Picortex</h1>
-          <p className="mt-1 text-xs text-[#49454F]">
+          <h1 className="text-xl font-semibold tracking-tight text-on-surface">Picortex</h1>
+          <p className="mt-1 text-xs text-on-surface-variant">
             {mode === 'create' && 'Create a zero-knowledge AES-256-GCM encrypted vault'}
             {mode === 'unlock' && 'Enter your passphrase to decrypt your local vault'}
             {mode === 'recover' && 'Unwrap your Master Vault Key with your Recovery Key'}
@@ -254,23 +281,25 @@ export const VaultGate: React.FC<VaultGateProps> = ({ vaultDir, metadata, onUnlo
         >
           {mode === 'recover' && (
             <div>
-              <label className="mb-1 block text-xs font-medium text-[#49454F]">Recovery Key</label>
+              <label className="mb-1 block text-xs font-medium text-on-surface-variant">
+                Recovery Key
+              </label>
               <div className="relative">
-                <KeyRound className="pointer-events-none absolute top-2.5 left-3.5 h-4 w-4 text-[#49454F]" />
+                <KeyRound className="pointer-events-none absolute top-2.5 left-3.5 h-4 w-4 text-on-surface-variant" />
                 <input
                   type="text"
                   required
                   value={recoveryInput}
                   onChange={(e) => setRecoveryInput(e.target.value)}
                   placeholder="PCTX-XXXX-XXXX-XXXX-XXXX-XXXX-XXXX"
-                  className="w-full rounded-xl border border-[#79747E]/50 bg-white py-2 pr-3 pl-10 font-mono text-xs uppercase outline-none transition focus:border-[#6750A4] focus:ring-2 focus:ring-[#6750A4]/20"
+                  className="w-full rounded-xl border border-outline bg-surface-container-highest/60 py-2 pr-3 pl-10 font-mono text-xs text-on-surface uppercase outline-none transition placeholder:text-on-surface-variant/60 focus:border-primary focus:ring-2 focus:ring-primary/20"
                 />
               </div>
             </div>
           )}
 
           <div>
-            <label className="mb-1 block text-xs font-medium text-[#49454F]">
+            <label className="mb-1 block text-xs font-medium text-on-surface-variant">
               {mode === 'recover' ? 'New Vault Passphrase' : 'Vault Passphrase'}
             </label>
             <div className="relative">
@@ -281,12 +310,12 @@ export const VaultGate: React.FC<VaultGateProps> = ({ vaultDir, metadata, onUnlo
                 value={passphrase}
                 onChange={(e) => setPassphrase(e.target.value)}
                 placeholder="At least 8 characters"
-                className="w-full rounded-xl border border-[#79747E]/50 bg-white py-2 pr-10 pl-3.5 text-sm outline-none transition focus:border-[#6750A4] focus:ring-2 focus:ring-[#6750A4]/20"
+                className="w-full rounded-xl border border-outline bg-surface-container-highest/60 py-2 pr-10 pl-3.5 text-sm text-on-surface outline-none transition placeholder:text-on-surface-variant/60 focus:border-primary focus:ring-2 focus:ring-primary/20"
               />
               <button
                 type="button"
                 onClick={() => setShowPassphrase((v) => !v)}
-                className="absolute top-2.5 right-3 text-[#49454F] hover:text-[#1D1B20]"
+                className="absolute top-2.5 right-3 text-on-surface-variant hover:text-on-surface"
                 aria-label={showPassphrase ? 'Hide passphrase' : 'Show passphrase'}
               >
                 {showPassphrase ? <EyeOff className="h-4 w-4" /> : <Eye className="h-4 w-4" />}
@@ -296,7 +325,7 @@ export const VaultGate: React.FC<VaultGateProps> = ({ vaultDir, metadata, onUnlo
 
           {(mode === 'create' || mode === 'recover') && (
             <div>
-              <label className="mb-1 block text-xs font-medium text-[#49454F]">
+              <label className="mb-1 block text-xs font-medium text-on-surface-variant">
                 Confirm Passphrase
               </label>
               <input
@@ -305,13 +334,13 @@ export const VaultGate: React.FC<VaultGateProps> = ({ vaultDir, metadata, onUnlo
                 value={confirmPassphrase}
                 onChange={(e) => setConfirmPassphrase(e.target.value)}
                 placeholder="Re-enter passphrase"
-                className="w-full rounded-xl border border-[#79747E]/50 bg-white px-3.5 py-2 text-sm outline-none transition focus:border-[#6750A4] focus:ring-2 focus:ring-[#6750A4]/20"
+                className="w-full rounded-xl border border-outline bg-surface-container-highest/60 px-3.5 py-2 text-sm text-on-surface outline-none transition placeholder:text-on-surface-variant/60 focus:border-primary focus:ring-2 focus:ring-primary/20"
               />
             </div>
           )}
 
           {error && (
-            <div className="flex items-start gap-2 rounded-xl bg-[#F9DEDC] px-3.5 py-2.5 text-xs text-[#410E0B]">
+            <div className="flex items-start gap-2 rounded-xl bg-error-container px-3.5 py-2.5 text-xs text-on-error-container">
               <AlertCircle className="mt-0.5 h-4 w-4 shrink-0" />
               <span>{error}</span>
             </div>
@@ -320,7 +349,7 @@ export const VaultGate: React.FC<VaultGateProps> = ({ vaultDir, metadata, onUnlo
           <button
             type="submit"
             disabled={busy}
-            className="flex w-full items-center justify-center gap-2 rounded-full bg-[#6750A4] px-5 py-2.5 text-sm font-medium text-white shadow-sm transition hover:bg-[#584293] disabled:opacity-60"
+            className="flex w-full items-center justify-center gap-2 rounded-full bg-primary px-5 py-2.5 text-sm font-medium text-on-primary shadow-sm transition hover:opacity-95 disabled:opacity-60"
           >
             {busy
               ? 'Deriving AES-256-GCM Key...'
@@ -332,9 +361,9 @@ export const VaultGate: React.FC<VaultGateProps> = ({ vaultDir, metadata, onUnlo
           </button>
         </form>
 
-        <div className="mt-5 flex items-center justify-between border-t border-[#CAC4D0]/50 pt-4 text-xs text-[#49454F]">
+        <div className="mt-5 flex items-center justify-between border-t border-outline-variant/50 pt-4 text-xs text-on-surface-variant">
           <span className="inline-flex items-center gap-1.5 truncate" title={vaultDir}>
-            <FolderLock className="h-3.5 w-3.5 shrink-0 text-[#6750A4]" />
+            <FolderLock className="h-3.5 w-3.5 shrink-0 text-primary" />
             <span className="truncate">{vaultDir || 'Local Atomic Vault'}</span>
           </span>
 
@@ -346,7 +375,7 @@ export const VaultGate: React.FC<VaultGateProps> = ({ vaultDir, metadata, onUnlo
                 setPassphrase('');
                 setMode('recover');
               }}
-              className="shrink-0 font-medium text-[#6750A4] hover:underline"
+              className="shrink-0 font-medium text-primary hover:underline"
             >
               Forgot passphrase?
             </button>
@@ -361,7 +390,7 @@ export const VaultGate: React.FC<VaultGateProps> = ({ vaultDir, metadata, onUnlo
                 setConfirmPassphrase('');
                 setMode('unlock');
               }}
-              className="inline-flex shrink-0 items-center gap-1 font-medium text-[#6750A4] hover:underline"
+              className="inline-flex shrink-0 items-center gap-1 font-medium text-primary hover:underline"
             >
               <ArrowLeft className="h-3.5 w-3.5" />
               Back to unlock

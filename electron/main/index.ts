@@ -1,9 +1,16 @@
-import { app, BrowserWindow, shell } from 'electron';
+import { app, BrowserWindow, ipcMain, Menu, shell } from 'electron';
 import path from 'node:path';
 import { registerVaultIpcHandlers } from './ipcHandlers';
 
 process.env.DIST_ELECTRON = path.join(__dirname, '..');
 process.env.DIST = path.join(process.env.DIST_ELECTRON, '../dist');
+
+type ThemeMode = 'light' | 'dark';
+
+const WINDOW_BG: Record<ThemeMode, string> = {
+  light: '#fef7ff',
+  dark: '#141218',
+};
 
 let mainWindow: BrowserWindow | null = null;
 
@@ -14,7 +21,9 @@ function createWindow(): void {
     minWidth: 960,
     minHeight: 640,
     title: 'Picortex',
-    backgroundColor: '#0f172a',
+    frame: false,
+    autoHideMenuBar: true,
+    backgroundColor: WINDOW_BG.dark,
     webPreferences: {
       preload: path.join(__dirname, '../preload/index.js'),
       contextIsolation: true,
@@ -37,7 +46,41 @@ function createWindow(): void {
   }
 }
 
+ipcMain.on('theme:set', (event, mode: unknown) => {
+  if (mode !== 'light' && mode !== 'dark') return;
+  const targetWin = BrowserWindow.fromWebContents(event.sender) ?? mainWindow;
+  if (targetWin && !targetWin.isDestroyed()) {
+    targetWin.setBackgroundColor(WINDOW_BG[mode]);
+  }
+});
+
+ipcMain.on('window:minimize', (event) => {
+  const win = BrowserWindow.fromWebContents(event.sender) ?? mainWindow;
+  if (win && !win.isDestroyed()) win.minimize();
+});
+
+ipcMain.on('window:toggle-maximize', (event) => {
+  const win = BrowserWindow.fromWebContents(event.sender) ?? mainWindow;
+  if (!win || win.isDestroyed()) return;
+  if (win.isMaximized()) {
+    win.unmaximize();
+  } else {
+    win.maximize();
+  }
+});
+
+ipcMain.on('window:close', (event) => {
+  const win = BrowserWindow.fromWebContents(event.sender) ?? mainWindow;
+  if (win && !win.isDestroyed()) win.close();
+});
+
+ipcMain.handle('window:is-maximized', (event) => {
+  const win = BrowserWindow.fromWebContents(event.sender) ?? mainWindow;
+  return Boolean(win && !win.isDestroyed() && win.isMaximized());
+});
+
 app.whenReady().then(() => {
+  Menu.setApplicationMenu(null);
   registerVaultIpcHandlers();
   createWindow();
 

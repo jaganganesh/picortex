@@ -73,16 +73,130 @@ export const BUILTIN_NOTE_TEMPLATES: NoteTemplate[] = [
   },
 ];
 
-export function resolveTemplateTokens(raw: string, now: Date = new Date()): string {
-  const yyyy = now.getFullYear();
-  const mm = String(now.getMonth() + 1).padStart(2, '0');
-  const dd = String(now.getDate()).padStart(2, '0');
-  const hh = String(now.getHours()).padStart(2, '0');
-  const min = String(now.getMinutes()).padStart(2, '0');
+export interface FormatTimeOptions {
+  use12Hour?: boolean;
+  includeSeconds?: boolean;
+  meridiemCase?: 'upper' | 'lower' | 'none';
+}
 
-  return raw
-    .replace(/\{\{\s*date\s*\}\}/gi, `${yyyy}-${mm}-${dd}`)
-    .replace(/\{\{\s*time\s*\}\}/gi, `${hh}:${min}`);
+function formatDateByPattern(pattern: string, now: Date): string {
+  const yyyy = String(now.getFullYear());
+  const yy = yyyy.slice(-2);
+  const monthNum = now.getMonth() + 1;
+  const mm = String(monthNum).padStart(2, '0');
+  const m = String(monthNum);
+  const dayNum = now.getDate();
+  const dd = String(dayNum).padStart(2, '0');
+  const d = String(dayNum);
+
+  // Replace longer tokens first (`yyyy` before `yy`, `mm`/`dd` before `m`/`d`)
+  return pattern
+    .replace(/yyyy/g, yyyy)
+    .replace(/yy/g, yy)
+    .replace(/mm/g, mm)
+    .replace(/dd/g, dd)
+    .replace(/(?<![a-zA-Z])m(?![a-zA-Z])/g, m)
+    .replace(/(?<![a-zA-Z])d(?![a-zA-Z])/g, d);
+}
+
+function formatTimeByPattern(
+  pattern: string,
+  now: Date,
+  fallbackOptions?: FormatTimeOptions,
+): string {
+  const hours24 = now.getHours();
+  const isPm = hours24 >= 12;
+  const meridiemRaw = isPm ? 'PM' : 'AM';
+
+  const hasExplicit12h = /\b12h\b/i.test(pattern) || /\b(a|A)\b/.test(pattern);
+  const use12Hour = hasExplicit12h ? true : Boolean(fallbackOptions?.use12Hour);
+
+  const displayHours = use12Hour ? hours24 % 12 || 12 : hours24;
+  const hh = String(displayHours).padStart(2, '0');
+  const h = String(displayHours);
+  const minNum = now.getMinutes();
+  const mm = String(minNum).padStart(2, '0');
+  const secNum = now.getSeconds();
+  const ss = String(secNum).padStart(2, '0');
+  const s = String(secNum);
+
+  let out = pattern
+    .replace(/\b(12h|24h)\b/gi, '')
+    .replace(/hh/g, hh)
+    .replace(/mm/g, mm)
+    .replace(/ss/g, ss)
+    .replace(/(?<![a-zA-Z])h(?![a-zA-Z])/g, h)
+    .replace(/(?<![a-zA-Z])s(?![a-zA-Z])/g, s);
+
+  if (/\bA\b/.test(out)) {
+    out = out.replace(/\bA\b/g, meridiemRaw);
+  } else if (/\ba\b/.test(out)) {
+    out = out.replace(/\ba\b/g, meridiemRaw.toLowerCase());
+  } else if (fallbackOptions?.meridiemCase === 'upper') {
+    out = `${out.trim()} ${meridiemRaw}`;
+  } else if (fallbackOptions?.meridiemCase === 'lower') {
+    out = `${out.trim()} ${meridiemRaw.toLowerCase()}`;
+  }
+
+  return out.replace(/\s{2,}/g, ' ').trim();
+}
+
+const DATE_PATTERN_RE = /^(?:[dmy]{1,4}(?:[-/._\s][dmy]{1,4})+)$/i;
+
+const TIME_PATTERN_RE = /^(?:(?:12h|24h)\s+)?(?:[hms]{1,2}(?:[:.\-_][hms]{1,2})*)(?:\s+(?:a|A))?$/i;
+
+export function resolveTemplateTokens(
+  raw: string,
+  now: Date = new Date(),
+  timeOptions: FormatTimeOptions = {},
+): string {
+  const defaultDate = `${now.getFullYear()}-${String(now.getMonth() + 1).padStart(2, '0')}-${String(
+    now.getDate(),
+  ).padStart(2, '0')}`;
+
+  const defaultTime = formatTimeByPattern(
+    timeOptions.includeSeconds ? 'hh:mm:ss' : 'hh:mm',
+    now,
+    timeOptions,
+  );
+
+  return raw.replace(/\{\{\s*([^{}]+?)\s*\}\}/g, (fullMatch, innerRaw: string) => {
+    const token = innerRaw.trim();
+    const lower = token.toLowerCase();
+
+    if (lower === 'date') {
+      return defaultDate;
+    }
+
+    if (lower === 'time') {
+      return defaultTime;
+    }
+
+    if (lower === 'ampm' || lower === 'am/pm') {
+      const meridiem = now.getHours() >= 12 ? 'PM' : 'AM';
+      return timeOptions.meridiemCase === 'lower' ? meridiem.toLowerCase() : meridiem;
+    }
+
+    if (lower.startsWith('date:')) {
+      const expr = token.slice(5).trim();
+      return formatDateByPattern(expr, now);
+    }
+
+    if (lower.startsWith('time:')) {
+      const expr = token.slice(5).trim();
+      return formatTimeByPattern(expr, now, timeOptions);
+    }
+
+    if (DATE_PATTERN_RE.test(lower)) {
+      return formatDateByPattern(lower, now);
+    }
+
+    if (TIME_PATTERN_RE.test(token)) {
+      return formatTimeByPattern(token, now, timeOptions);
+    }
+
+    return fullMatch;
+  });
 }
 
 export function isNoteInTemplateNotebook(notebook?: string): boolean {

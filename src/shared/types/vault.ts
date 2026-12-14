@@ -21,6 +21,7 @@ export interface JournalEntry extends BaseVaultItem {
   kind: 'journal';
   /** ISO calendar date YYYY-MM-DD (also acts as deterministic filename) */
   date: string;
+  mood?: string;
   content: string;
   wordCount: number;
 }
