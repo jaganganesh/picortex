@@ -1,19 +1,12 @@
 import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
-import {
-  Calendar,
-  CheckSquare,
-  FilePlus2,
-  Network,
-  Plus,
-  ShieldCheck,
-  Sparkles,
-} from 'lucide-react';
+import { Calendar, Network } from 'lucide-react';
 import { VaultGate } from '../features/auth/VaultGate';
 import { CommandPalette } from '../features/command-palette/CommandPalette';
 import { JournalView } from '../features/journal/JournalView';
 import { INBOX_NOTEBOOK_NAME } from '../features/notes/NotebooksSidebar';
 import { NotesView } from '../features/notes/NotesView';
 import { E2eeInspectorModal } from '../features/settings/E2eeInspectorModal';
+import { TasksView } from '../features/tasks/TasksView';
 import { AppHeader } from '../shared/components/AppHeader';
 import { AppRail } from '../shared/components/AppRail';
 import { TitleBar } from '../shared/components/TitleBar';
@@ -232,76 +225,19 @@ function WorkspaceShell({
                 onDeleteJournal={deleteItem}
               />
             </main>
+          ) : activeSection === 'tasks' ? (
+            <main className="min-h-0 flex-1 overflow-hidden">
+              <TasksView
+                tasks={vault.tasks}
+                selectedTaskId={selectedItemId}
+                onSelectTaskId={setSelectedItemId}
+                onUpsertTask={upsertItem}
+                onDeleteTask={deleteItem}
+              />
+            </main>
           ) : (
             <main className="flex-1 overflow-y-auto bg-surface-container-lowest p-5">
               <div className="mx-auto flex max-w-4xl flex-col gap-4">
-                {/* Quick Action Banner */}
-                <div className="flex flex-wrap items-center justify-between gap-3 rounded-3xl border border-outline-variant/40 bg-surface-container-low p-4">
-                  <div className="flex items-center gap-3">
-                    <div className="flex h-10 w-10 items-center justify-center rounded-2xl bg-primary-container text-on-primary-container">
-                      <Sparkles className="h-5 w-5" />
-                    </div>
-                    <div>
-                      <h2 className="text-sm font-semibold text-on-surface">
-                        Zero-Knowledge Workspace Active
-                      </h2>
-                      <p className="font-mono text-[11px] text-on-surface-variant">
-                        {session.vaultDirectory}
-                      </p>
-                    </div>
-                  </div>
-
-                  <div className="flex flex-wrap items-center gap-2">
-                    <button
-                      type="button"
-                      onClick={handleCreateQuickNote}
-                      className="inline-flex items-center gap-1.5 rounded-2xl bg-primary px-3.5 py-2 text-xs font-semibold text-on-primary shadow-xs transition-opacity hover:opacity-95"
-                    >
-                      <FilePlus2 className="h-3.5 w-3.5" />
-                      New Note
-                    </button>
-                    <button
-                      type="button"
-                      onClick={handleCreateQuickTask}
-                      className="inline-flex items-center gap-1.5 rounded-2xl bg-secondary-container px-3.5 py-2 text-xs font-semibold text-on-secondary-container transition-opacity hover:opacity-95"
-                    >
-                      <Plus className="h-3.5 w-3.5" />
-                      New Task
-                    </button>
-                    <button
-                      type="button"
-                      onClick={() => setInspectorOpen(true)}
-                      className="inline-flex items-center gap-1.5 rounded-2xl border border-outline-variant/60 bg-surface px-3.5 py-2 text-xs font-medium text-on-surface transition-colors hover:bg-surface-container"
-                    >
-                      <ShieldCheck className="h-3.5 w-3.5 text-primary" />
-                      Inspect Ciphertext
-                    </button>
-                  </div>
-                </div>
-
-                {activeSection === 'tasks' && (
-                  <section className="space-y-2.5">
-                    {vault.tasks.map((task) => (
-                      <div
-                        key={task.id}
-                        className={`flex items-center justify-between rounded-2xl border px-4 py-3 ${
-                          selectedItemId === task.id
-                            ? 'border-primary bg-primary-container/25'
-                            : 'border-outline-variant/40 bg-surface-container-low'
-                        }`}
-                      >
-                        <div className="flex items-center gap-2.5">
-                          <CheckSquare className="h-4 w-4 text-primary" />
-                          <span className="text-xs font-medium text-on-surface">{task.title}</span>
-                        </div>
-                        <span className="rounded-full bg-secondary-container px-2.5 py-0.5 text-[10px] font-semibold uppercase text-on-secondary-container">
-                          {task.priority}
-                        </span>
-                      </div>
-                    ))}
-                  </section>
-                )}
-
                 {activeSection === 'calendar' && (
                   <section className="space-y-2.5">
                     {vault.events.length === 0 ? (
