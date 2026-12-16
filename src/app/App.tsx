@@ -1,6 +1,7 @@
 import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
-import { Calendar, Network } from 'lucide-react';
+import { Network } from 'lucide-react';
 import { VaultGate } from '../features/auth/VaultGate';
+import { CalendarView } from '../features/calendar/CalendarView';
 import { CommandPalette } from '../features/command-palette/CommandPalette';
 import { JournalView } from '../features/journal/JournalView';
 import { INBOX_NOTEBOOK_NAME } from '../features/notes/NotebooksSidebar';
@@ -235,32 +236,21 @@ function WorkspaceShell({
                 onDeleteTask={deleteItem}
               />
             </main>
+          ) : activeSection === 'calendar' ? (
+            <main className="min-h-0 flex-1 overflow-hidden">
+              <CalendarView
+                events={vault.events}
+                tasks={vault.tasks}
+                selectedEventId={selectedItemId}
+                onSelectEventId={setSelectedItemId}
+                onUpsertEvent={upsertItem}
+                onDeleteEvent={deleteItem}
+                onUpsertTask={upsertItem}
+              />
+            </main>
           ) : (
             <main className="flex-1 overflow-y-auto bg-surface-container-lowest p-5">
               <div className="mx-auto flex max-w-4xl flex-col gap-4">
-                {activeSection === 'calendar' && (
-                  <section className="space-y-2.5">
-                    {vault.events.length === 0 ? (
-                      <div className="rounded-2xl border border-outline-variant/40 bg-surface-container-low p-6 text-center text-xs text-on-surface-variant">
-                        <Calendar className="mx-auto mb-2 h-5 w-5 text-primary" />
-                        No calendar events yet. Full Month/Week/Day grid lands on Day 9.
-                      </div>
-                    ) : (
-                      vault.events.map((ev) => (
-                        <div
-                          key={ev.id}
-                          className="flex items-center justify-between rounded-2xl border border-outline-variant/40 bg-surface-container-low px-4 py-3"
-                        >
-                          <span className="text-xs font-medium text-on-surface">{ev.title}</span>
-                          <span className="font-mono text-[11px] text-on-surface-variant">
-                            {ev.date} {ev.startTime ?? ''}
-                          </span>
-                        </div>
-                      ))
-                    )}
-                  </section>
-                )}
-
                 {activeSection === 'graph' && (
                   <section className="rounded-2xl border border-outline-variant/40 bg-surface-container-low p-6 text-center">
                     <Network className="mx-auto mb-2 h-6 w-6 text-primary" />
@@ -268,7 +258,7 @@ function WorkspaceShell({
                       {counts.graph} Encrypted Nodes Ready for Force-Directed Graph
                     </h3>
                     <p className="mt-1 text-[11px] text-on-surface-variant">
-                      Interactive 60fps physics simulation & tag clustering lands on Day 10.
+                      Interactive 60fps physics simulation & tag clustering next on the roadmap.
                     </p>
                   </section>
                 )}
