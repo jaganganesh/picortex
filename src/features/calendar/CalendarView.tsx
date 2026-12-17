@@ -28,9 +28,23 @@ interface CalendarViewProps {
 
 type CalendarMode = 'month' | 'week' | 'day';
 
+interface CalendarPrefs {
+  mode: CalendarMode;
+  showDueTasks: boolean;
+  showTaskScheduler: boolean;
+}
+
 const MIN_PANEL_WIDTH = 280;
 const MAX_PANEL_WIDTH = 460;
 const DEFAULT_PANEL_WIDTH = 320;
+const PANEL_WIDTH_STORAGE_KEY = 'picortex.calendar.panel_width';
+const CALENDAR_PREFS_STORAGE_KEY = 'picortex.calendar.prefs';
+
+const DEFAULT_CALENDAR_PREFS: CalendarPrefs = {
+  mode: 'month',
+  showDueTasks: true,
+  showTaskScheduler: true,
+};
 
 const EVENT_COLORS = [
   {
@@ -64,6 +78,58 @@ const WEEKDAYS_SHORT = ['Sun', 'Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat'] as cons
 
 function clampPanelWidth(width: number): number {
   return Math.min(MAX_PANEL_WIDTH, Math.max(MIN_PANEL_WIDTH, Math.round(width)));
+}
+
+function loadSavedPanelWidth(): number {
+  try {
+    const raw = localStorage.getItem(PANEL_WIDTH_STORAGE_KEY);
+    if (!raw) return DEFAULT_PANEL_WIDTH;
+    const parsed = Number(raw);
+    return Number.isFinite(parsed) ? clampPanelWidth(parsed) : DEFAULT_PANEL_WIDTH;
+  } catch {
+    return DEFAULT_PANEL_WIDTH;
+  }
+}
+
+function savePanelWidth(width: number): void {
+  try {
+    localStorage.setItem(PANEL_WIDTH_STORAGE_KEY, String(clampPanelWidth(width)));
+  } catch {
+    // Ignore storage quota or restricted environment errors
+  }
+}
+
+function loadCalendarPrefs(): CalendarPrefs {
+  try {
+    const raw = localStorage.getItem(CALENDAR_PREFS_STORAGE_KEY);
+    if (!raw) return DEFAULT_CALENDAR_PREFS;
+    const parsed = JSON.parse(raw) as Partial<CalendarPrefs>;
+    const validMode: CalendarMode =
+      parsed.mode === 'month' || parsed.mode === 'week' || parsed.mode === 'day'
+        ? parsed.mode
+        : DEFAULT_CALENDAR_PREFS.mode;
+    return {
+      mode: validMode,
+      showDueTasks:
+        typeof parsed.showDueTasks === 'boolean'
+          ? parsed.showDueTasks
+          : DEFAULT_CALENDAR_PREFS.showDueTasks,
+      showTaskScheduler:
+        typeof parsed.showTaskScheduler === 'boolean'
+          ? parsed.showTaskScheduler
+          : DEFAULT_CALENDAR_PREFS.showTaskScheduler,
+    };
+  } catch {
+    return DEFAULT_CALENDAR_PREFS;
+  }
+}
+
+function saveCalendarPrefs(prefs: CalendarPrefs): void {
+  try {
+    localStorage.setItem(CALENDAR_PREFS_STORAGE_KEY, JSON.stringify(prefs));
+  } catch {
+    // Ignore storage quota or restricted environment errors
+  }
 }
 
 function toIsoDate(date: Date): string {
@@ -137,14 +203,17 @@ export function CalendarView({
   onUpsertTask,
 }: CalendarViewProps): React.ReactElement {
   const todayIso = useMemo(() => toIsoDate(new Date()), []);
+  const initialPrefs = useMemo(() => loadCalendarPrefs(), []);
 
-  const [mode, setMode] = useState<CalendarMode>('month');
+  const [mode, setMode] = useState<CalendarMode>(initialPrefs.mode);
   const [cursorDate, setCursorDate] = useState<Date>(() => new Date());
   const [focusedDateIso, setFocusedDateIso] = useState<string>(() => toIsoDate(new Date()));
-  const [showDueTasks, setShowDueTasks] = useState<boolean>(true);
-  const [showTaskScheduler, setShowTaskScheduler] = useState<boolean>(true);
+  const [showDueTasks, setShowDueTasks] = useState<boolean>(initialPrefs.showDueTasks);
+  const [showTaskScheduler, setShowTaskScheduler] = useState<boolean>(
+    initialPrefs.showTaskScheduler,
+  );
 
-  const [panelWidth, setPanelWidth] = useState<number>(DEFAULT_PANEL_WIDTH);
+  const [panelWidth, setPanelWidth] = useState<number>(() => loadSavedPanelWidth());
   const [isResizingPanel, setIsResizingPanel] = useState<boolean>(false);
 
   const [draftEvent, setDraftEvent] = useState<CalendarEvent | null>(null);
@@ -152,6 +221,10 @@ export function CalendarView({
 
   const [draggedTaskId, setDraggedTaskId] = useState<string | null>(null);
   const [dropDateIso, setDropDateIso] = useState<string | null>(null);
+
+  useEffect(() => {
+    saveCalendarPrefs({ mode, showDueTasks, showTaskScheduler });
+  }, [mode, showDueTasks, showTaskScheduler]);
 
   const selectedEvent = useMemo(
     () => events.find((e) => e.id === selectedEventId) ?? null,
@@ -161,21 +234,55 @@ export function CalendarView({
   const activeEditorEvent = draftEvent ?? selectedEvent;
   const hasRightPanel = Boolean(activeEditorEvent) || showTaskScheduler;
 
+  useEffect(() => {
+    if (!activeEditorEvent) {
+      setTagsDraft('');
+      return;
+    }
+    if (!draftEvent) {
+      setTagsDraft(activeEditorEvent.tags.join(', '));
+    }
+  }, [activeEditorEvent?.id, draftEvent, activeEditorEvent]);
+
+  const updateActiveEvent = useCallback(
+    (patch: Partial<CalendarEvent>) => {
+      if (!activeEditorEvent) return;
+      if (draftEvent) {
+        setDraftEvent({ ...draftEvent, ...patch });
+        return;
+      }
+      onUpsertEvent({
+        ...activeEditorEvent,
+        ...patch,
+        updatedAt: new Date().toISOString(),
+      });
+    },
+    [activeEditorEvent, draftEvent, onUpsertEvent],
+  );
+
+  const updatePanelWidth = useCallback((nextWidth: number) => {
+    const clamped = clampPanelWidth(nextWidth);
+    setPanelWidth(clamped);
+    savePanelWidth(clamped);
+  }, []);
+
   const startPanelResize = useCallback(
     (e: React.MouseEvent<HTMLDivElement>) => {
       e.preventDefault();
       const startX = e.clientX;
       const initialWidth = panelWidth;
+      let latestWidth = initialWidth;
       setIsResizingPanel(true);
 
       const handleMouseMove = (moveEvent: MouseEvent) => {
-        // Dragging left increases panel width; dragging right decreases panel width
         const deltaX = startX - moveEvent.clientX;
-        setPanelWidth(clampPanelWidth(initialWidth + deltaX));
+        latestWidth = clampPanelWidth(initialWidth + deltaX);
+        setPanelWidth(latestWidth);
       };
 
       const handleMouseUp = () => {
         setIsResizingPanel(false);
+        savePanelWidth(latestWidth);
         window.removeEventListener('mousemove', handleMouseMove);
         window.removeEventListener('mouseup', handleMouseUp);
       };
@@ -351,6 +458,17 @@ export function CalendarView({
     await onDeleteEvent({ id: targetId, kind: 'event' });
   };
 
+  const handleTaskDragStart = useCallback((e: React.DragEvent<HTMLDivElement>, taskId: string) => {
+    setDraggedTaskId(taskId);
+    e.dataTransfer.effectAllowed = 'move';
+    e.dataTransfer.setData('text/plain', taskId);
+  }, []);
+
+  const handleTaskDragEnd = useCallback(() => {
+    setDraggedTaskId(null);
+    setDropDateIso(null);
+  }, []);
+
   const handleScheduleTaskOnDate = (taskId: string, targetDateIso: string) => {
     const task = tasks.find((t) => t.id === taskId);
     if (!task || !targetDateIso) return;
@@ -432,8 +550,7 @@ export function CalendarView({
         onDrop={(e) => {
           e.preventDefault();
           const taskId = e.dataTransfer.getData('text/plain') || draggedTaskId;
-          setDraggedTaskId(null);
-          setDropDateIso(null);
+          handleTaskDragEnd();
           if (taskId) {
             handleScheduleTaskOnDate(taskId, iso);
           }
@@ -485,7 +602,7 @@ export function CalendarView({
           </div>
         )}
 
-        <div className="flex-1 space-y-1 overflow-y-auto">
+        <div className="min-h-0 flex-1 space-y-1 overflow-y-auto">
           {dayEvents.map((ev) => {
             const active = activeEditorEvent?.id === ev.id;
             return (
@@ -512,15 +629,8 @@ export function CalendarView({
             <div
               key={task.id}
               draggable
-              onDragStart={(e) => {
-                setDraggedTaskId(task.id);
-                e.dataTransfer.effectAllowed = 'move';
-                e.dataTransfer.setData('text/plain', task.id);
-              }}
-              onDragEnd={() => {
-                setDraggedTaskId(null);
-                setDropDateIso(null);
-              }}
+              onDragStart={(e) => handleTaskDragStart(e, task.id)}
+              onDragEnd={handleTaskDragEnd}
               onClick={(e) => {
                 e.stopPropagation();
                 handleToggleTaskComplete(task);
@@ -723,10 +833,10 @@ export function CalendarView({
               onKeyDown={(e) => {
                 if (e.key === 'ArrowLeft') {
                   e.preventDefault();
-                  setPanelWidth((prev) => clampPanelWidth(prev + 16));
+                  updatePanelWidth(panelWidth + 16);
                 } else if (e.key === 'ArrowRight') {
                   e.preventDefault();
-                  setPanelWidth((prev) => clampPanelWidth(prev - 16));
+                  updatePanelWidth(panelWidth - 16);
                 }
               }}
               title="Drag to resize panel (280px–460px)"
@@ -786,24 +896,13 @@ export function CalendarView({
                       type="text"
                       required
                       value={activeEditorEvent.title}
-                      onChange={(e) => {
-                        const nextTitle = e.target.value;
-                        if (draftEvent) {
-                          setDraftEvent({ ...draftEvent, title: nextTitle });
-                        } else {
-                          onUpsertEvent({
-                            ...activeEditorEvent,
-                            title: nextTitle,
-                            updatedAt: new Date().toISOString(),
-                          });
-                        }
-                      }}
+                      onChange={(e) => updateActiveEvent({ title: e.target.value })}
                       placeholder="Design review, focus block, release..."
                       className="w-full min-w-0 rounded-xl border border-outline/40 bg-surface px-3 py-1.5 text-sm font-medium text-on-surface placeholder:text-on-surface-variant/60 focus:border-primary focus:outline-none"
                     />
                   </div>
 
-                  <div className="grid grid-cols-2 gap-2">
+                  <div className="grid grid-cols-[minmax(0,1fr)_auto] items-end gap-2">
                     <div className="min-w-0">
                       <label className="mb-1 block whitespace-nowrap text-[11px] font-medium text-on-surface-variant">
                         Date
@@ -811,44 +910,20 @@ export function CalendarView({
                       <input
                         type="date"
                         value={activeEditorEvent.date}
-                        onChange={(e) => {
-                          const nextDate = e.target.value || todayIso;
-                          if (draftEvent) {
-                            setDraftEvent({ ...draftEvent, date: nextDate });
-                          } else {
-                            onUpsertEvent({
-                              ...activeEditorEvent,
-                              date: nextDate,
-                              updatedAt: new Date().toISOString(),
-                            });
-                          }
-                        }}
+                        onChange={(e) => updateActiveEvent({ date: e.target.value || todayIso })}
                         className="w-full min-w-0 rounded-xl border border-outline/40 bg-surface px-2 py-1.5 text-xs text-on-surface focus:border-primary focus:outline-none"
                       />
                     </div>
 
-                    <div className="flex min-w-0 items-end pb-1.5">
-                      <label className="flex cursor-pointer items-center gap-2 whitespace-nowrap text-xs font-medium text-on-surface">
-                        <input
-                          type="checkbox"
-                          checked={activeEditorEvent.allDay}
-                          onChange={(e) => {
-                            const allDay = e.target.checked;
-                            if (draftEvent) {
-                              setDraftEvent({ ...draftEvent, allDay });
-                            } else {
-                              onUpsertEvent({
-                                ...activeEditorEvent,
-                                allDay,
-                                updatedAt: new Date().toISOString(),
-                              });
-                            }
-                          }}
-                          className="h-4 w-4 shrink-0 rounded accent-primary"
-                        />
-                        All-day
-                      </label>
-                    </div>
+                    <label className="flex shrink-0 cursor-pointer items-center gap-1.5 whitespace-nowrap pb-1.5 text-[11px] font-medium text-on-surface">
+                      <input
+                        type="checkbox"
+                        checked={activeEditorEvent.allDay}
+                        onChange={(e) => updateActiveEvent({ allDay: e.target.checked })}
+                        className="h-3.5 w-3.5 shrink-0 rounded accent-primary"
+                      />
+                      All-day
+                    </label>
                   </div>
 
                   {!activeEditorEvent.allDay && (
@@ -861,18 +936,9 @@ export function CalendarView({
                         <input
                           type="time"
                           value={activeEditorEvent.startTime ?? ''}
-                          onChange={(e) => {
-                            const startTime = e.target.value || undefined;
-                            if (draftEvent) {
-                              setDraftEvent({ ...draftEvent, startTime });
-                            } else {
-                              onUpsertEvent({
-                                ...activeEditorEvent,
-                                startTime,
-                                updatedAt: new Date().toISOString(),
-                              });
-                            }
-                          }}
+                          onChange={(e) =>
+                            updateActiveEvent({ startTime: e.target.value || undefined })
+                          }
                           className="w-full min-w-0 rounded-xl border border-outline/40 bg-surface px-2 py-1.5 text-xs text-on-surface focus:border-primary focus:outline-none"
                         />
                       </div>
@@ -885,18 +951,9 @@ export function CalendarView({
                         <input
                           type="time"
                           value={activeEditorEvent.endTime ?? ''}
-                          onChange={(e) => {
-                            const endTime = e.target.value || undefined;
-                            if (draftEvent) {
-                              setDraftEvent({ ...draftEvent, endTime });
-                            } else {
-                              onUpsertEvent({
-                                ...activeEditorEvent,
-                                endTime,
-                                updatedAt: new Date().toISOString(),
-                              });
-                            }
-                          }}
+                          onChange={(e) =>
+                            updateActiveEvent({ endTime: e.target.value || undefined })
+                          }
                           className="w-full min-w-0 rounded-xl border border-outline/40 bg-surface px-2 py-1.5 text-xs text-on-surface focus:border-primary focus:outline-none"
                         />
                       </div>
@@ -911,18 +968,7 @@ export function CalendarView({
                     <input
                       type="text"
                       value={activeEditorEvent.location ?? ''}
-                      onChange={(e) => {
-                        const location = e.target.value;
-                        if (draftEvent) {
-                          setDraftEvent({ ...draftEvent, location });
-                        } else {
-                          onUpsertEvent({
-                            ...activeEditorEvent,
-                            location,
-                            updatedAt: new Date().toISOString(),
-                          });
-                        }
-                      }}
+                      onChange={(e) => updateActiveEvent({ location: e.target.value })}
                       placeholder="Optional room, link, or place..."
                       className="w-full min-w-0 rounded-xl border border-outline/40 bg-surface px-3 py-1.5 text-xs text-on-surface placeholder:text-on-surface-variant/60 focus:border-primary focus:outline-none"
                     />
@@ -940,17 +986,7 @@ export function CalendarView({
                           <button
                             key={swatch.value}
                             type="button"
-                            onClick={() => {
-                              if (draftEvent) {
-                                setDraftEvent({ ...draftEvent, color: swatch.value });
-                              } else {
-                                onUpsertEvent({
-                                  ...activeEditorEvent,
-                                  color: swatch.value,
-                                  updatedAt: new Date().toISOString(),
-                                });
-                              }
-                            }}
+                            onClick={() => updateActiveEvent({ color: swatch.value })}
                             title={swatch.label}
                             aria-label={swatch.label}
                             style={{ backgroundColor: swatch.value }}
@@ -985,18 +1021,7 @@ export function CalendarView({
                     <textarea
                       rows={3}
                       value={activeEditorEvent.notes}
-                      onChange={(e) => {
-                        const notes = e.target.value;
-                        if (draftEvent) {
-                          setDraftEvent({ ...draftEvent, notes });
-                        } else {
-                          onUpsertEvent({
-                            ...activeEditorEvent,
-                            notes,
-                            updatedAt: new Date().toISOString(),
-                          });
-                        }
-                      }}
+                      onChange={(e) => updateActiveEvent({ notes: e.target.value })}
                       placeholder="Agenda, notes, or reminders..."
                       className="w-full min-w-0 resize-y rounded-xl border border-outline/40 bg-surface px-3 py-2 text-xs text-on-surface placeholder:text-on-surface-variant/60 focus:border-primary focus:outline-none"
                     />
@@ -1069,15 +1094,8 @@ export function CalendarView({
                           <div
                             key={task.id}
                             draggable
-                            onDragStart={(e) => {
-                              setDraggedTaskId(task.id);
-                              e.dataTransfer.effectAllowed = 'move';
-                              e.dataTransfer.setData('text/plain', task.id);
-                            }}
-                            onDragEnd={() => {
-                              setDraggedTaskId(null);
-                              setDropDateIso(null);
-                            }}
+                            onDragStart={(e) => handleTaskDragStart(e, task.id)}
+                            onDragEnd={handleTaskDragEnd}
                             className="group flex min-w-0 cursor-grab items-center justify-between gap-2 rounded-xl border border-outline-variant/40 bg-surface px-2.5 py-1.5 text-xs transition hover:border-primary/50 active:cursor-grabbing"
                           >
                             <div className="flex min-w-0 flex-1 items-center gap-1.5">
@@ -1124,15 +1142,8 @@ export function CalendarView({
                           <div
                             key={task.id}
                             draggable
-                            onDragStart={(e) => {
-                              setDraggedTaskId(task.id);
-                              e.dataTransfer.effectAllowed = 'move';
-                              e.dataTransfer.setData('text/plain', task.id);
-                            }}
-                            onDragEnd={() => {
-                              setDraggedTaskId(null);
-                              setDropDateIso(null);
-                            }}
+                            onDragStart={(e) => handleTaskDragStart(e, task.id)}
+                            onDragEnd={handleTaskDragEnd}
                             className="flex min-w-0 cursor-grab items-center justify-between gap-2 rounded-xl border border-outline-variant/40 bg-surface px-2.5 py-1.5 text-xs active:cursor-grabbing"
                           >
                             <div className="min-w-0 flex-1">

@@ -1,8 +1,8 @@
 import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
-import { Network } from 'lucide-react';
 import { VaultGate } from '../features/auth/VaultGate';
 import { CalendarView } from '../features/calendar/CalendarView';
 import { CommandPalette } from '../features/command-palette/CommandPalette';
+import { GraphView } from '../features/graph/GraphView';
 import { JournalView } from '../features/journal/JournalView';
 import { INBOX_NOTEBOOK_NAME } from '../features/notes/NotebooksSidebar';
 import { NotesView } from '../features/notes/NotesView';
@@ -41,6 +41,22 @@ interface WorkspaceShellProps {
   onLockVault: () => void;
 }
 
+function createVaultItemId(prefix: string): string {
+  const bytes = new Uint8Array(6);
+  crypto.getRandomValues(bytes);
+  const hex = Array.from(bytes, (b) => b.toString(16).padStart(2, '0')).join('');
+  return `${prefix}_${Date.now()}_${hex}`;
+}
+
+function ShellFrame({ children }: { children: React.ReactNode }): React.ReactElement {
+  return (
+    <div className="flex h-screen w-screen flex-col overflow-hidden bg-surface text-on-surface">
+      <TitleBar title="Picortex" />
+      <div className="flex min-h-0 flex-1 overflow-hidden">{children}</div>
+    </div>
+  );
+}
+
 function WorkspaceShell({
   session,
   theme,
@@ -54,11 +70,32 @@ function WorkspaceShell({
     });
 
   const [activeSection, setActiveSection] = useState<WorkspaceSection>('notes');
+  const [selectedKind, setSelectedKind] = useState<VaultItem['kind'] | null>(null);
+  const [selectedItemId, setSelectedItemId] = useState<string | null>(null);
   const [paletteOpen, setPaletteOpen] = useState(false);
   const [inspectorOpen, setInspectorOpen] = useState(false);
-  const [selectedItemId, setSelectedItemId] = useState<string | null>(null);
   const [focusTitleNoteId, setFocusTitleNoteId] = useState<string | null>(null);
+  const [calendarVisitCount, setCalendarVisitCount] = useState(0);
+
+  const prevSectionRef = useRef<WorkspaceSection>(activeSection);
   const seededTemplatesRef = useRef(false);
+
+  const navigateToSection = useCallback((section: WorkspaceSection) => {
+    setActiveSection(section);
+    setSelectedItemId(null);
+    setSelectedKind(null);
+  }, []);
+
+  // Reset Calendar back to its default full view whenever returning from another section
+  useEffect(() => {
+    if (activeSection === 'calendar' && prevSectionRef.current !== 'calendar') {
+      setCalendarVisitCount((prev) => prev + 1);
+    }
+    prevSectionRef.current = activeSection;
+  }, [activeSection]);
+
+  const totalLoadedItems =
+    vault.journals.length + vault.notes.length + vault.tasks.length + vault.events.length;
 
   // One-time migration for existing vaults created before default Template notes existed
   useEffect(() => {
@@ -67,9 +104,7 @@ function WorkspaceShell({
       seededTemplatesRef.current = true;
       return;
     }
-    const totalLoaded =
-      vault.journals.length + vault.notes.length + vault.tasks.length + vault.events.length;
-    if (totalLoaded === 0) return;
+    if (totalLoadedItems === 0) return;
 
     seededTemplatesRef.current = true;
     localStorage.setItem('picortex.templates_seeded', '1');
@@ -91,7 +126,7 @@ function WorkspaceShell({
         });
       }
     }
-  }, [vault, upsertItem]);
+  }, [totalLoadedItems, vault.notes, upsertItem]);
 
   const handleLock = useCallback(async () => {
     await flushPendingWrites();
@@ -100,13 +135,8 @@ function WorkspaceShell({
 
   const handleCreateQuickNote = useCallback(() => {
     const now = new Date().toISOString();
-    const bytes = new Uint8Array(6);
-    crypto.getRandomValues(bytes);
-    const hex = Array.from(bytes, (b) => b.toString(16).padStart(2, '0')).join('');
-    const id = `note_${Date.now()}_${hex}`;
-
     const newNote: NoteItem = {
-      id,
+      id: createVaultItemId('note'),
       kind: 'note',
       title: '',
       notebook: INBOX_NOTEBOOK_NAME,
@@ -118,15 +148,15 @@ function WorkspaceShell({
     };
     upsertItem(newNote);
     setActiveSection('notes');
+    setSelectedKind('note');
     setSelectedItemId(newNote.id);
     setFocusTitleNoteId(newNote.id);
   }, [upsertItem]);
 
   const handleCreateQuickTask = useCallback(() => {
     const now = new Date().toISOString();
-    const id = crypto.randomUUID().slice(0, 8);
     const newTask: TaskItem = {
-      id,
+      id: createVaultItemId('task'),
       kind: 'task',
       title: `Action item #${vault.tasks.length + 1}`,
       completed: false,
@@ -140,15 +170,13 @@ function WorkspaceShell({
     };
     upsertItem(newTask);
     setActiveSection('tasks');
+    setSelectedKind('task');
     setSelectedItemId(newTask.id);
   }, [vault.tasks.length, upsertItem]);
 
   useGlobalShortcuts({
     onOpenPalette: useCallback(() => setPaletteOpen((prev) => !prev), []),
-    onSelectSection: useCallback((section) => {
-      setActiveSection(section);
-      setSelectedItemId(null);
-    }, []),
+    onSelectSection: navigateToSection,
     onCreateQuickTask: handleCreateQuickTask,
     onToggleTheme,
     onLockVault: useCallback(() => {
@@ -158,9 +186,18 @@ function WorkspaceShell({
   });
 
   const handleSelectVaultItem = useCallback((item: VaultItem) => {
-    setActiveSection(item.kind === 'event' ? 'calendar' : (`${item.kind}s` as WorkspaceSection));
+    const targetSection: WorkspaceSection =
+      item.kind === 'event' ? 'calendar' : (`${item.kind}s` as WorkspaceSection);
+    setActiveSection(targetSection);
+    setSelectedKind(item.kind);
     setSelectedItemId(item.id);
   }, []);
+
+  const scopedSelectedId = useCallback(
+    (expectedKind: VaultItem['kind']): string | null =>
+      selectedKind === expectedKind ? selectedItemId : null,
+    [selectedKind, selectedItemId],
+  );
 
   const counts = useMemo<Record<WorkspaceSection, number>>(() => {
     const regularNotesCount = vault.notes.filter(
@@ -178,94 +215,88 @@ function WorkspaceShell({
   const totalEncryptedFiles = Object.keys(envelopesByPath).length;
 
   return (
-    <div className="flex h-screen w-screen flex-col overflow-hidden bg-surface text-on-surface">
-      <TitleBar title="Picortex" />
+    <ShellFrame>
+      <AppRail
+        activeSection={activeSection}
+        onSelectSection={navigateToSection}
+        counts={counts}
+        theme={theme}
+        onToggleTheme={onToggleTheme}
+        onOpenInspector={() => setInspectorOpen(true)}
+        onLockVault={() => void handleLock()}
+      />
 
-      <div className="flex min-h-0 flex-1 overflow-hidden">
-        <AppRail
+      <div className="flex min-w-0 flex-1 flex-col">
+        <AppHeader
           activeSection={activeSection}
-          onSelectSection={(sec) => {
-            setActiveSection(sec);
-            setSelectedItemId(null);
-          }}
-          counts={counts}
-          theme={theme}
-          onToggleTheme={onToggleTheme}
+          saveStatus={saveStatus}
+          totalEncryptedFiles={totalEncryptedFiles}
+          onOpenPalette={() => setPaletteOpen(true)}
           onOpenInspector={() => setInspectorOpen(true)}
-          onLockVault={() => void handleLock()}
         />
 
-        <div className="flex min-w-0 flex-1 flex-col">
-          <AppHeader
-            activeSection={activeSection}
-            saveStatus={saveStatus}
-            totalEncryptedFiles={totalEncryptedFiles}
-            onOpenPalette={() => setPaletteOpen(true)}
-            onOpenInspector={() => setInspectorOpen(true)}
-          />
-
-          {activeSection === 'notes' ? (
-            <main className="min-h-0 flex-1 overflow-hidden">
-              <NotesView
-                notes={vault.notes}
-                selectedNoteId={selectedItemId}
-                focusTitleOnMountId={focusTitleNoteId}
-                onClearFocusTitle={() => setFocusTitleNoteId(null)}
-                onSelectNoteId={setSelectedItemId}
-                onUpsertNote={upsertItem}
-                onDeleteNote={deleteItem}
-              />
-            </main>
-          ) : activeSection === 'journal' ? (
-            <main className="min-h-0 flex-1 overflow-hidden">
-              <JournalView
-                journals={vault.journals}
-                selectedJournalId={selectedItemId}
-                onSelectJournalId={setSelectedItemId}
-                onUpsertJournal={upsertItem}
-                onDeleteJournal={deleteItem}
-              />
-            </main>
-          ) : activeSection === 'tasks' ? (
-            <main className="min-h-0 flex-1 overflow-hidden">
-              <TasksView
-                tasks={vault.tasks}
-                selectedTaskId={selectedItemId}
-                onSelectTaskId={setSelectedItemId}
-                onUpsertTask={upsertItem}
-                onDeleteTask={deleteItem}
-              />
-            </main>
-          ) : activeSection === 'calendar' ? (
-            <main className="min-h-0 flex-1 overflow-hidden">
-              <CalendarView
-                events={vault.events}
-                tasks={vault.tasks}
-                selectedEventId={selectedItemId}
-                onSelectEventId={setSelectedItemId}
-                onUpsertEvent={upsertItem}
-                onDeleteEvent={deleteItem}
-                onUpsertTask={upsertItem}
-              />
-            </main>
-          ) : (
-            <main className="flex-1 overflow-y-auto bg-surface-container-lowest p-5">
-              <div className="mx-auto flex max-w-4xl flex-col gap-4">
-                {activeSection === 'graph' && (
-                  <section className="rounded-2xl border border-outline-variant/40 bg-surface-container-low p-6 text-center">
-                    <Network className="mx-auto mb-2 h-6 w-6 text-primary" />
-                    <h3 className="text-xs font-semibold text-on-surface">
-                      {counts.graph} Encrypted Nodes Ready for Force-Directed Graph
-                    </h3>
-                    <p className="mt-1 text-[11px] text-on-surface-variant">
-                      Interactive 60fps physics simulation & tag clustering next on the roadmap.
-                    </p>
-                  </section>
-                )}
-              </div>
-            </main>
-          )}
-        </div>
+        {activeSection === 'notes' ? (
+          <main className="min-h-0 flex-1 overflow-hidden">
+            <NotesView
+              notes={vault.notes}
+              selectedNoteId={scopedSelectedId('note')}
+              focusTitleOnMountId={focusTitleNoteId}
+              onClearFocusTitle={() => setFocusTitleNoteId(null)}
+              onSelectNoteId={(id) => {
+                setSelectedKind(id ? 'note' : null);
+                setSelectedItemId(id);
+              }}
+              onUpsertNote={upsertItem}
+              onDeleteNote={deleteItem}
+            />
+          </main>
+        ) : activeSection === 'journal' ? (
+          <main className="min-h-0 flex-1 overflow-hidden">
+            <JournalView
+              journals={vault.journals}
+              selectedJournalId={scopedSelectedId('journal')}
+              onSelectJournalId={(id) => {
+                setSelectedKind(id ? 'journal' : null);
+                setSelectedItemId(id);
+              }}
+              onUpsertJournal={upsertItem}
+              onDeleteJournal={deleteItem}
+            />
+          </main>
+        ) : activeSection === 'tasks' ? (
+          <main className="min-h-0 flex-1 overflow-hidden">
+            <TasksView
+              tasks={vault.tasks}
+              selectedTaskId={scopedSelectedId('task')}
+              onSelectTaskId={(id) => {
+                setSelectedKind(id ? 'task' : null);
+                setSelectedItemId(id);
+              }}
+              onUpsertTask={upsertItem}
+              onDeleteTask={deleteItem}
+            />
+          </main>
+        ) : activeSection === 'calendar' ? (
+          <main className="min-h-0 flex-1 overflow-hidden">
+            <CalendarView
+              key={`calendar-${calendarVisitCount}`}
+              events={vault.events}
+              tasks={vault.tasks}
+              selectedEventId={scopedSelectedId('event')}
+              onSelectEventId={(id) => {
+                setSelectedKind(id ? 'event' : null);
+                setSelectedItemId(id);
+              }}
+              onUpsertEvent={upsertItem}
+              onDeleteEvent={deleteItem}
+              onUpsertTask={upsertItem}
+            />
+          </main>
+        ) : (
+          <main className="min-h-0 flex-1 overflow-hidden">
+            <GraphView vault={vault} onSelectVaultItem={handleSelectVaultItem} />
+          </main>
+        )}
       </div>
 
       <CommandPalette
@@ -273,10 +304,7 @@ function WorkspaceShell({
         onClose={() => setPaletteOpen(false)}
         vault={vault}
         theme={theme}
-        onSelectSection={(sec) => {
-          setActiveSection(sec);
-          setSelectedItemId(null);
-        }}
+        onSelectSection={navigateToSection}
         onSelectVaultItem={handleSelectVaultItem}
         onCreateQuickNote={handleCreateQuickNote}
         onCreateQuickTask={handleCreateQuickTask}
@@ -291,7 +319,7 @@ function WorkspaceShell({
         vault={vault}
         envelopesByPath={envelopesByPath}
       />
-    </div>
+    </ShellFrame>
   );
 }
 
@@ -301,19 +329,6 @@ export function App(): React.ReactElement {
   const [metadata, setMetadata] = useState<VaultMetadata | null>(null);
   const [loadingStatus, setLoadingStatus] = useState<boolean>(true);
   const [session, setSession] = useState<UnlockedSession | null>(null);
-
-  useEffect(() => {
-    const handleKeyDown = (event: KeyboardEvent) => {
-      const mod = event.ctrlKey || event.metaKey;
-      if (mod && event.shiftKey && !event.altKey && event.key.toLowerCase() === 'd') {
-        event.preventDefault();
-        toggleTheme();
-      }
-    };
-
-    window.addEventListener('keydown', handleKeyDown);
-    return () => window.removeEventListener('keydown', handleKeyDown);
-  }, [toggleTheme]);
 
   const refreshVaultStatus = useCallback(async () => {
     try {
@@ -334,19 +349,17 @@ export function App(): React.ReactElement {
 
   if (loadingStatus) {
     return (
-      <div className="flex h-screen w-screen flex-col overflow-hidden bg-surface text-on-surface">
-        <TitleBar title="Picortex" />
+      <ShellFrame>
         <div className="flex min-h-0 flex-1 items-center justify-center text-xs text-on-surface-variant">
           Initializing encrypted vault...
         </div>
-      </div>
+      </ShellFrame>
     );
   }
 
   if (!session) {
     return (
-      <div className="flex h-screen w-screen flex-col overflow-hidden bg-surface text-on-surface">
-        <TitleBar title="Picortex" />
+      <ShellFrame>
         <div className="min-h-0 flex-1 overflow-y-auto">
           <VaultGate
             vaultDir={vaultDir}
@@ -364,7 +377,7 @@ export function App(): React.ReactElement {
             }}
           />
         </div>
-      </div>
+      </ShellFrame>
     );
   }
 
