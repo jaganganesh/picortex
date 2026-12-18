@@ -185,7 +185,7 @@ export const VaultGate: React.FC<VaultGateProps> = ({
 
   if (pendingSetup) {
     return (
-      <div className="relative flex min-h-screen items-center justify-center bg-surface p-4 text-on-surface transition-colors">
+      <div className="relative flex min-h-full w-full items-center justify-center bg-surface p-4 text-on-surface transition-colors">
         {renderThemeToggle()}
         <div className="w-full max-w-lg rounded-3xl border border-outline-variant/60 bg-surface-container-low p-7 shadow-sm">
           <div className="mb-4 flex items-center gap-3">
@@ -254,7 +254,7 @@ export const VaultGate: React.FC<VaultGateProps> = ({
   }
 
   return (
-    <div className="relative flex min-h-screen items-center justify-center bg-surface p-4 text-on-surface transition-colors">
+    <div className="relative flex min-h-full w-full items-center justify-center bg-surface p-4 text-on-surface transition-colors">
       {renderThemeToggle()}
       <div className="w-full max-w-md rounded-3xl border border-outline-variant/60 bg-surface-container-low p-7 shadow-sm">
         <div className="mb-6 flex flex-col items-center text-center">

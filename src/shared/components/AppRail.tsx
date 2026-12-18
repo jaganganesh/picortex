@@ -7,7 +7,7 @@ import {
   Lock,
   Moon,
   Network,
-  ShieldCheck,
+  Settings,
   Sun,
 } from 'lucide-react';
 import type { WorkspaceSection } from '../../app/hooks/useGlobalShortcuts';
@@ -19,7 +19,8 @@ interface AppRailProps {
   counts: Record<WorkspaceSection, number>;
   theme: ThemeMode;
   onToggleTheme: () => void;
-  onOpenInspector: () => void;
+  onOpenInspector?: () => void;
+  onOpenSettings: () => void;
   onLockVault: () => void;
 }
 
@@ -73,7 +74,7 @@ export function AppRail({
   counts,
   theme,
   onToggleTheme,
-  onOpenInspector,
+  onOpenSettings,
   onLockVault,
 }: AppRailProps): React.ReactElement {
   return (
@@ -134,11 +135,12 @@ export function AppRail({
       <div className="flex flex-col items-center gap-2">
         <button
           type="button"
-          onClick={onOpenInspector}
-          title="Inspect Encrypted Files (Ctrl+Shift+E)"
+          onClick={onOpenSettings}
+          title="Settings & Preferences"
+          aria-label="Open settings"
           className="flex h-10 w-10 items-center justify-center rounded-2xl text-on-surface-variant transition-colors hover:bg-surface-container-highest/70 hover:text-primary"
         >
-          <ShieldCheck className="h-[19px] w-[19px]" />
+          <Settings className="h-[19px] w-[19px]" />
         </button>
 
         <button

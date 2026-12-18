@@ -23,9 +23,15 @@ import type {
   VaultItem,
 } from '../../shared/types/vault';
 
+export interface GraphZoomCommand {
+  type: 'in' | 'out' | 'reset';
+  seq: number;
+}
+
 interface GraphViewProps {
   vault: DecryptedVaultState;
   onSelectVaultItem: (item: VaultItem) => void;
+  zoomCommand?: GraphZoomCommand | null;
 }
 
 type GraphNodeKind = 'note' | 'journal' | 'task' | 'event' | 'tag';
@@ -293,7 +299,11 @@ function buildGraphData(
   return { nodes, edges: Array.from(edgeMap.values()) };
 }
 
-export function GraphView({ vault, onSelectVaultItem }: GraphViewProps): React.ReactElement {
+export function GraphView({
+  vault,
+  onSelectVaultItem,
+  zoomCommand,
+}: GraphViewProps): React.ReactElement {
   const initialPrefs = useMemo(() => loadGraphPrefs(), []);
 
   const [filters, setFilters] = useState<FilterState>({
@@ -313,6 +323,7 @@ export function GraphView({ vault, onSelectVaultItem }: GraphViewProps): React.R
   const targetLinkDistanceRef = useRef(initialPrefs.linkDistance);
   const activeRepulsionRef = useRef(initialPrefs.repulsion);
   const activeLinkDistanceRef = useRef(initialPrefs.linkDistance);
+  const lastZoomSeqRef = useRef<number>(zoomCommand?.seq ?? 0);
 
   const [selectedNodeId, setSelectedNodeId] = useState<string | null>(null);
   const [hoveredNodeId, setHoveredNodeId] = useState<string | null>(null);
@@ -349,6 +360,18 @@ export function GraphView({ vault, onSelectVaultItem }: GraphViewProps): React.R
   useEffect(() => {
     zoomRef.current = zoom;
   }, [zoom]);
+
+  useEffect(() => {
+    if (!zoomCommand || zoomCommand.seq === lastZoomSeqRef.current) return;
+    lastZoomSeqRef.current = zoomCommand.seq;
+    if (zoomCommand.type === 'reset') {
+      setZoom(1);
+      setPan({ x: 0, y: 0 });
+      return;
+    }
+    const factor = zoomCommand.type === 'in' ? 1.1 : 0.9;
+    setZoom((prev) => Math.min(2.4, Math.max(0.4, Number((prev * factor).toFixed(2)))));
+  }, [zoomCommand]);
 
   const { nodes: initialNodes, edges } = useMemo(
     () => buildGraphData(vault, filters),
@@ -662,7 +685,6 @@ export function GraphView({ vault, onSelectVaultItem }: GraphViewProps): React.R
   }, [edges, syncSvgPositionsToDom, toGraphCoords]);
 
   const handleWheel = (e: React.WheelEvent<SVGSVGElement>) => {
-    e.preventDefault();
     const factor = e.deltaY < 0 ? 1.1 : 0.9;
     setZoom((prev) => Math.min(2.4, Math.max(0.4, Number((prev * factor).toFixed(2)))));
   };

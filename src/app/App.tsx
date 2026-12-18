@@ -2,11 +2,12 @@ import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import { VaultGate } from '../features/auth/VaultGate';
 import { CalendarView } from '../features/calendar/CalendarView';
 import { CommandPalette } from '../features/command-palette/CommandPalette';
-import { GraphView } from '../features/graph/GraphView';
+import { GraphView, type GraphZoomCommand } from '../features/graph/GraphView';
 import { JournalView } from '../features/journal/JournalView';
 import { INBOX_NOTEBOOK_NAME } from '../features/notes/NotebooksSidebar';
 import { NotesView } from '../features/notes/NotesView';
 import { E2eeInspectorModal } from '../features/settings/E2eeInspectorModal';
+import { SettingsModal } from '../features/settings/SettingsModal';
 import { TasksView } from '../features/tasks/TasksView';
 import { AppHeader } from '../shared/components/AppHeader';
 import { AppRail } from '../shared/components/AppRail';
@@ -23,6 +24,7 @@ import type {
   VaultItem,
   VaultMetadata,
 } from '../shared/types/vault';
+import { useFontScale } from './hooks/useFontScale';
 import { useGlobalShortcuts, type WorkspaceSection } from './hooks/useGlobalShortcuts';
 import { useTheme } from './hooks/useTheme';
 import { useVault } from './hooks/useVault';
@@ -70,12 +72,17 @@ function WorkspaceShell({
     });
 
   const [activeSection, setActiveSection] = useState<WorkspaceSection>('notes');
+  const { fontScale, setFontScale, increaseFontScale, decreaseFontScale, resetFontScale } =
+    useFontScale(activeSection !== 'graph');
+
   const [selectedKind, setSelectedKind] = useState<VaultItem['kind'] | null>(null);
   const [selectedItemId, setSelectedItemId] = useState<string | null>(null);
   const [paletteOpen, setPaletteOpen] = useState(false);
   const [inspectorOpen, setInspectorOpen] = useState(false);
+  const [settingsOpen, setSettingsOpen] = useState(false);
   const [focusTitleNoteId, setFocusTitleNoteId] = useState<string | null>(null);
   const [calendarVisitCount, setCalendarVisitCount] = useState(0);
+  const [graphZoomCommand, setGraphZoomCommand] = useState<GraphZoomCommand | null>(null);
 
   const prevSectionRef = useRef<WorkspaceSection>(activeSection);
   const seededTemplatesRef = useRef(false);
@@ -93,6 +100,42 @@ function WorkspaceShell({
     }
     prevSectionRef.current = activeSection;
   }, [activeSection]);
+
+  // Zoom Knowledge Graph on Ctrl/Cmd + (+/- / 0); scale workspace font size elsewhere
+  useEffect(() => {
+    const onKeyDown = (event: KeyboardEvent) => {
+      const mod = event.ctrlKey || event.metaKey;
+      if (!mod || event.altKey) return;
+
+      const isPlus =
+        event.key === '+' ||
+        event.key === '=' ||
+        event.code === 'Equal' ||
+        event.code === 'NumpadAdd';
+      const isMinus =
+        event.key === '-' || event.code === 'Minus' || event.code === 'NumpadSubtract';
+      const isReset = event.key === '0' || event.code === 'Digit0' || event.code === 'Numpad0';
+      if (!isPlus && !isMinus && !isReset) return;
+
+      event.preventDefault();
+      event.stopPropagation();
+
+      if (activeSection === 'graph') {
+        setGraphZoomCommand((prev) => ({
+          type: isPlus ? 'in' : isMinus ? 'out' : 'reset',
+          seq: (prev?.seq ?? 0) + 1,
+        }));
+        return;
+      }
+
+      if (isPlus) increaseFontScale();
+      else if (isMinus) decreaseFontScale();
+      else resetFontScale();
+    };
+
+    window.addEventListener('keydown', onKeyDown, true);
+    return () => window.removeEventListener('keydown', onKeyDown, true);
+  }, [activeSection, increaseFontScale, decreaseFontScale, resetFontScale]);
 
   const totalLoadedItems =
     vault.journals.length + vault.notes.length + vault.tasks.length + vault.events.length;
@@ -223,16 +266,18 @@ function WorkspaceShell({
         theme={theme}
         onToggleTheme={onToggleTheme}
         onOpenInspector={() => setInspectorOpen(true)}
+        onOpenSettings={() => setSettingsOpen(true)}
         onLockVault={() => void handleLock()}
       />
 
-      <div className="flex min-w-0 flex-1 flex-col">
+      <div className="flex min-w-0 flex-1 flex-col overflow-hidden">
         <AppHeader
           activeSection={activeSection}
           saveStatus={saveStatus}
           totalEncryptedFiles={totalEncryptedFiles}
           onOpenPalette={() => setPaletteOpen(true)}
           onOpenInspector={() => setInspectorOpen(true)}
+          onOpenSettings={() => setSettingsOpen(true)}
         />
 
         {activeSection === 'notes' ? (
@@ -294,7 +339,11 @@ function WorkspaceShell({
           </main>
         ) : (
           <main className="min-h-0 flex-1 overflow-hidden">
-            <GraphView vault={vault} onSelectVaultItem={handleSelectVaultItem} />
+            <GraphView
+              vault={vault}
+              onSelectVaultItem={handleSelectVaultItem}
+              zoomCommand={graphZoomCommand}
+            />
           </main>
         )}
       </div>
@@ -310,6 +359,7 @@ function WorkspaceShell({
         onCreateQuickTask={handleCreateQuickTask}
         onToggleTheme={onToggleTheme}
         onOpenInspector={() => setInspectorOpen(true)}
+        onOpenSettings={() => setSettingsOpen(true)}
         onLockVault={() => void handleLock()}
       />
 
@@ -318,6 +368,23 @@ function WorkspaceShell({
         onClose={() => setInspectorOpen(false)}
         vault={vault}
         envelopesByPath={envelopesByPath}
+      />
+
+      <SettingsModal
+        open={settingsOpen}
+        onClose={() => setSettingsOpen(false)}
+        theme={theme}
+        onToggleTheme={onToggleTheme}
+        fontScale={fontScale}
+        onChangeFontScale={setFontScale}
+        onResetFontScale={resetFontScale}
+        vaultDir={session.vaultDirectory}
+        itemCounts={{
+          notes: vault.notes.filter((n) => !isNoteInTemplateNotebook(n.notebook)).length,
+          journals: vault.journals.length,
+          tasks: vault.tasks.length,
+          events: vault.events.length,
+        }}
       />
     </ShellFrame>
   );
@@ -360,7 +427,7 @@ export function App(): React.ReactElement {
   if (!session) {
     return (
       <ShellFrame>
-        <div className="min-h-0 flex-1 overflow-y-auto">
+        <div className="flex min-h-0 flex-1 overflow-y-auto">
           <VaultGate
             vaultDir={vaultDir}
             metadata={metadata}

@@ -17,9 +17,9 @@ let mainWindow: BrowserWindow | null = null;
 function createWindow(): void {
   mainWindow = new BrowserWindow({
     width: 1024,
-    height: 600,
-    minWidth: 960,
-    minHeight: 640,
+    height: 680,
+    minWidth: 1024,
+    minHeight: 680,
     title: 'Picortex',
     frame: false,
     autoHideMenuBar: true,
@@ -30,6 +30,13 @@ function createWindow(): void {
       nodeIntegration: false,
       sandbox: true,
     },
+  });
+
+  // Lock Chromium native zoom so Ctrl/Cmd + (+/- / 0) reaches the renderer cleanly
+  mainWindow.webContents.on('did-finish-load', () => {
+    if (!mainWindow || mainWindow.isDestroyed()) return;
+    mainWindow.webContents.setZoomFactor(1);
+    void mainWindow.webContents.setVisualZoomLevelLimits(1, 1);
   });
 
   mainWindow.webContents.setWindowOpenHandler(({ url }) => {
