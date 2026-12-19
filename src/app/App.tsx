@@ -13,10 +13,17 @@ import { AppHeader } from '../shared/components/AppHeader';
 import { AppRail } from '../shared/components/AppRail';
 import { TitleBar } from '../shared/components/TitleBar';
 import {
+  applyFontFamily,
+  loadSavedFontId,
+  saveFontId,
+  type FontOptionId,
+} from '../shared/lib/fontCatalog';
+import {
   BUILTIN_NOTE_TEMPLATES,
   isNoteInTemplateNotebook,
   TEMPLATE_NOTEBOOK_NAME,
 } from '../shared/lib/noteTemplates';
+import { loadSavedShortcuts, saveShortcuts, type ShortcutMap } from '../shared/lib/shortcuts';
 import type {
   EncryptedEnvelope,
   NoteItem,
@@ -40,6 +47,8 @@ interface WorkspaceShellProps {
   session: UnlockedSession;
   theme: 'light' | 'dark';
   onToggleTheme: () => void;
+  fontId: FontOptionId;
+  onSaveFontId: (id: FontOptionId) => void;
   onLockVault: () => void;
 }
 
@@ -63,6 +72,8 @@ function WorkspaceShell({
   session,
   theme,
   onToggleTheme,
+  fontId,
+  onSaveFontId,
   onLockVault,
 }: WorkspaceShellProps): React.ReactElement {
   const { vault, envelopesByPath, saveStatus, upsertItem, deleteItem, flushPendingWrites } =
@@ -75,6 +86,7 @@ function WorkspaceShell({
   const { fontScale, setFontScale, increaseFontScale, decreaseFontScale, resetFontScale } =
     useFontScale(activeSection !== 'graph');
 
+  const [shortcuts, setShortcuts] = useState<ShortcutMap>(() => loadSavedShortcuts());
   const [selectedKind, setSelectedKind] = useState<VaultItem['kind'] | null>(null);
   const [selectedItemId, setSelectedItemId] = useState<string | null>(null);
   const [paletteOpen, setPaletteOpen] = useState(false);
@@ -93,6 +105,11 @@ function WorkspaceShell({
     setSelectedKind(null);
   }, []);
 
+  const handleSaveShortcuts = useCallback((next: ShortcutMap) => {
+    setShortcuts(next);
+    saveShortcuts(next);
+  }, []);
+
   // Reset Calendar back to its default full view whenever returning from another section
   useEffect(() => {
     if (activeSection === 'calendar' && prevSectionRef.current !== 'calendar') {
@@ -103,6 +120,8 @@ function WorkspaceShell({
 
   // Zoom Knowledge Graph on Ctrl/Cmd + (+/- / 0); scale workspace font size elsewhere
   useEffect(() => {
+    if (settingsOpen) return;
+
     const onKeyDown = (event: KeyboardEvent) => {
       const mod = event.ctrlKey || event.metaKey;
       if (!mod || event.altKey) return;
@@ -135,7 +154,7 @@ function WorkspaceShell({
 
     window.addEventListener('keydown', onKeyDown, true);
     return () => window.removeEventListener('keydown', onKeyDown, true);
-  }, [activeSection, increaseFontScale, decreaseFontScale, resetFontScale]);
+  }, [settingsOpen, activeSection, increaseFontScale, decreaseFontScale, resetFontScale]);
 
   const totalLoadedItems =
     vault.journals.length + vault.notes.length + vault.tasks.length + vault.events.length;
@@ -217,8 +236,26 @@ function WorkspaceShell({
     setSelectedItemId(newTask.id);
   }, [vault.tasks.length, upsertItem]);
 
+  const allVaultItems = useMemo<VaultItem[]>(
+    () => [...vault.notes, ...vault.journals, ...vault.tasks, ...vault.events],
+    [vault.notes, vault.journals, vault.tasks, vault.events],
+  );
+
+  const handleImportVaultItems = useCallback(
+    async (items: VaultItem[]) => {
+      for (const item of items) {
+        upsertItem(item);
+      }
+      await flushPendingWrites();
+    },
+    [upsertItem, flushPendingWrites],
+  );
+
   useGlobalShortcuts({
+    shortcuts,
+    enabled: !settingsOpen,
     onOpenPalette: useCallback(() => setPaletteOpen((prev) => !prev), []),
+    onOpenSettings: useCallback(() => setSettingsOpen(true), []),
     onSelectSection: navigateToSection,
     onCreateQuickTask: handleCreateQuickTask,
     onToggleTheme,
@@ -353,13 +390,14 @@ function WorkspaceShell({
         onClose={() => setPaletteOpen(false)}
         vault={vault}
         theme={theme}
+        shortcuts={shortcuts}
         onSelectSection={navigateToSection}
         onSelectVaultItem={handleSelectVaultItem}
         onCreateQuickNote={handleCreateQuickNote}
         onCreateQuickTask={handleCreateQuickTask}
+        onOpenSettings={() => setSettingsOpen(true)}
         onToggleTheme={onToggleTheme}
         onOpenInspector={() => setInspectorOpen(true)}
-        onOpenSettings={() => setSettingsOpen(true)}
         onLockVault={() => void handleLock()}
       />
 
@@ -375,9 +413,14 @@ function WorkspaceShell({
         onClose={() => setSettingsOpen(false)}
         theme={theme}
         onToggleTheme={onToggleTheme}
+        fontId={fontId}
+        onSaveFontId={onSaveFontId}
         fontScale={fontScale}
         onChangeFontScale={setFontScale}
-        onResetFontScale={resetFontScale}
+        shortcuts={shortcuts}
+        onSaveShortcuts={handleSaveShortcuts}
+        vaultItems={allVaultItems}
+        onImportVaultItems={handleImportVaultItems}
         vaultDir={session.vaultDirectory}
         itemCounts={{
           notes: vault.notes.filter((n) => !isNoteInTemplateNotebook(n.notebook)).length,
@@ -392,10 +435,21 @@ function WorkspaceShell({
 
 export function App(): React.ReactElement {
   const { theme, toggleTheme } = useTheme();
+  const [fontId, setFontId] = useState<FontOptionId>(() => loadSavedFontId());
   const [vaultDir, setVaultDir] = useState<string>('');
   const [metadata, setMetadata] = useState<VaultMetadata | null>(null);
   const [loadingStatus, setLoadingStatus] = useState<boolean>(true);
   const [session, setSession] = useState<UnlockedSession | null>(null);
+
+  useEffect(() => {
+    applyFontFamily(fontId);
+  }, [fontId]);
+
+  const handleSaveFontId = useCallback((next: FontOptionId) => {
+    setFontId(next);
+    saveFontId(next);
+    applyFontFamily(next);
+  }, []);
 
   const refreshVaultStatus = useCallback(async () => {
     try {
@@ -453,6 +507,8 @@ export function App(): React.ReactElement {
       session={session}
       theme={theme}
       onToggleTheme={toggleTheme}
+      fontId={fontId}
+      onSaveFontId={handleSaveFontId}
       onLockVault={() => {
         setSession(null);
         void refreshVaultStatus();

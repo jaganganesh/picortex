@@ -96,7 +96,7 @@
     overflow: hidden;
     background-color: var(--md-sys-color-surface);
     color: var(--md-sys-color-on-surface);
-    font-family: var(--font-sans);
+    font-family: var(--picortex-font-family, 'Inter', system-ui, -apple-system, sans-serif);
     -webkit-font-smoothing: antialiased;
   }
 

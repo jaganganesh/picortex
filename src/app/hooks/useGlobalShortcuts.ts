@@ -1,9 +1,13 @@
 import { useEffect } from 'react';
+import { matchesShortcut, type ShortcutMap } from '../../shared/lib/shortcuts';
 
 export type WorkspaceSection = 'journal' | 'notes' | 'tasks' | 'calendar' | 'graph';
 
 interface GlobalShortcutHandlers {
+  shortcuts: ShortcutMap;
+  enabled?: boolean;
   onOpenPalette: () => void;
+  onOpenSettings: () => void;
   onSelectSection: (section: WorkspaceSection) => void;
   onCreateQuickTask: () => void;
   onToggleTheme: () => void;
@@ -20,7 +24,10 @@ const SECTION_BY_DIGIT: Record<string, WorkspaceSection> = {
 };
 
 export function useGlobalShortcuts({
+  shortcuts,
+  enabled = true,
   onOpenPalette,
+  onOpenSettings,
   onSelectSection,
   onCreateQuickTask,
   onToggleTheme,
@@ -28,54 +35,52 @@ export function useGlobalShortcuts({
   onToggleInspector,
 }: GlobalShortcutHandlers): void {
   useEffect(() => {
+    if (!enabled) return;
+
     const handleKeyDown = (event: KeyboardEvent) => {
       const mod = event.ctrlKey || event.metaKey;
       const key = event.key.toLowerCase();
 
-      // Ctrl/Cmd + Shift + P -> Command Palette
-      if (mod && event.shiftKey && !event.altKey && key === 'p') {
+      if (
+        matchesShortcut(event, shortcuts.commandPalette) ||
+        (mod && !event.shiftKey && !event.altKey && key === 'k')
+      ) {
         event.preventDefault();
         onOpenPalette();
         return;
       }
 
-      // Ctrl/Cmd + K -> Command Palette
-      if (mod && !event.shiftKey && !event.altKey && key === 'k') {
+      if (matchesShortcut(event, shortcuts.openSettings)) {
         event.preventDefault();
-        onOpenPalette();
+        onOpenSettings();
         return;
       }
 
-      // Ctrl/Cmd + T -> New Task (Joplin-style shortcut)
-      if (mod && !event.shiftKey && !event.altKey && key === 't') {
+      if (matchesShortcut(event, shortcuts.createQuickTask)) {
         event.preventDefault();
         onCreateQuickTask();
         return;
       }
 
-      // Ctrl/Cmd + Shift + D -> Toggle Dark / Light Mode
-      if (mod && event.shiftKey && !event.altKey && key === 'd') {
+      if (matchesShortcut(event, shortcuts.toggleTheme)) {
         event.preventDefault();
         onToggleTheme();
         return;
       }
 
-      // Alt + 1..5 -> Switch active workspace pillar
       if (event.altKey && !mod && !event.shiftKey && event.key in SECTION_BY_DIGIT) {
         event.preventDefault();
         onSelectSection(SECTION_BY_DIGIT[event.key]);
         return;
       }
 
-      // Ctrl/Cmd + Shift + E -> E2EE Ciphertext Inspector
-      if (mod && event.shiftKey && !event.altKey && key === 'e') {
+      if (matchesShortcut(event, shortcuts.inspectE2ee)) {
         event.preventDefault();
         onToggleInspector();
         return;
       }
 
-      // Ctrl/Cmd + Shift + L -> Lock Vault
-      if (mod && event.shiftKey && !event.altKey && key === 'l') {
+      if (matchesShortcut(event, shortcuts.lockVault)) {
         event.preventDefault();
         onLockVault();
       }
@@ -84,7 +89,10 @@ export function useGlobalShortcuts({
     window.addEventListener('keydown', handleKeyDown);
     return () => window.removeEventListener('keydown', handleKeyDown);
   }, [
+    shortcuts,
+    enabled,
     onOpenPalette,
+    onOpenSettings,
     onSelectSection,
     onCreateQuickTask,
     onToggleTheme,

@@ -11,11 +11,13 @@ import {
   Network,
   Plus,
   Search,
+  Settings,
   ShieldCheck,
   Sun,
 } from 'lucide-react';
 import type { WorkspaceSection } from '../../app/hooks/useGlobalShortcuts';
 import type { ThemeMode } from '../../app/hooks/useTheme';
+import type { ShortcutMap } from '../../shared/lib/shortcuts';
 import type { DecryptedVaultState, VaultItem } from '../../shared/types/vault';
 
 interface CommandPaletteProps {
@@ -23,10 +25,12 @@ interface CommandPaletteProps {
   onClose: () => void;
   vault: DecryptedVaultState;
   theme: ThemeMode;
+  shortcuts: ShortcutMap;
   onSelectSection: (section: WorkspaceSection) => void;
   onSelectVaultItem: (item: VaultItem) => void;
   onCreateQuickNote: () => void;
   onCreateQuickTask: () => void;
+  onOpenSettings: () => void;
   onToggleTheme: () => void;
   onOpenInspector: () => void;
   onLockVault: () => void;
@@ -52,10 +56,12 @@ export function CommandPalette({
   onClose,
   vault,
   theme,
+  shortcuts,
   onSelectSection,
   onSelectVaultItem,
   onCreateQuickNote,
   onCreateQuickTask,
+  onOpenSettings,
   onToggleTheme,
   onOpenInspector,
   onLockVault,
@@ -92,7 +98,7 @@ export function CommandPalette({
         group: 'Actions',
         title: 'Create New Task',
         subtitle: 'Creates an atomic task_*.md.enc.json file',
-        shortcut: 'Ctrl+T',
+        shortcut: shortcuts.createQuickTask,
         keywords: 'new task todo add action',
         icon: Plus,
         onSelect: () => {
@@ -101,11 +107,24 @@ export function CommandPalette({
         },
       },
       {
+        id: 'act-settings',
+        group: 'Actions',
+        title: 'Open Settings & Preferences',
+        subtitle: 'Appearance, fonts, JSON backup, and keyboard shortcuts',
+        shortcut: shortcuts.openSettings,
+        keywords: 'settings preferences font theme shortcuts import export json backup',
+        icon: Settings,
+        onSelect: () => {
+          onClose();
+          onOpenSettings();
+        },
+      },
+      {
         id: 'act-inspector',
         group: 'Actions',
         title: 'Inspect E2EE Ciphertext & Envelopes',
         subtitle: 'View raw AES-256-GCM envelopes on disk vs decrypted Markdown',
-        shortcut: 'Ctrl+Shift+E',
+        shortcut: shortcuts.inspectE2ee,
         keywords: 'e2ee encryption crypto aes gcm ciphertext inspect security',
         icon: ShieldCheck,
         onSelect: () => {
@@ -118,7 +137,7 @@ export function CommandPalette({
         group: 'Actions',
         title: theme === 'dark' ? 'Switch to Light Theme' : 'Switch to Dark Theme',
         subtitle: 'Material Design 3 Purple tonal surface palette',
-        shortcut: 'Ctrl+Shift+D',
+        shortcut: shortcuts.toggleTheme,
         keywords: 'theme dark light mode purple appearance',
         icon: theme === 'dark' ? Sun : Moon,
         onSelect: () => {
@@ -131,7 +150,7 @@ export function CommandPalette({
         group: 'Actions',
         title: 'Lock Vault Immediately',
         subtitle: 'Purge Master Vault Key from renderer memory',
-        shortcut: 'Ctrl+Shift+L',
+        shortcut: shortcuts.lockVault,
         keywords: 'lock logout close security vault',
         icon: Lock,
         onSelect: () => {
@@ -266,8 +285,10 @@ export function CommandPalette({
   }, [
     vault,
     theme,
+    shortcuts,
     onCreateQuickNote,
     onCreateQuickTask,
+    onOpenSettings,
     onOpenInspector,
     onToggleTheme,
     onLockVault,
@@ -345,7 +366,6 @@ export function CommandPalette({
         onKeyDown={handleKeyDown}
         className="w-full max-w-xl overflow-hidden rounded-3xl border border-outline-variant/60 bg-surface-container-high shadow-2xl"
       >
-        {/* Search Input */}
         <div className="flex items-center gap-3 border-b border-outline-variant/40 px-4 py-3.5">
           <Search className="h-4 w-4 shrink-0 text-primary" />
           <input
@@ -361,7 +381,6 @@ export function CommandPalette({
           </kbd>
         </div>
 
-        {/* Grouped Results List with Section Borders */}
         <div className="max-h-96 overflow-y-auto p-2">
           {groupedSections.length === 0 ? (
             <div className="py-10 text-center text-sm text-on-surface-variant">
