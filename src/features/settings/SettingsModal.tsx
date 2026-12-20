@@ -2,7 +2,6 @@ import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import {
   Check,
   Download,
-  GitBranch,
   Keyboard,
   Lock,
   Minus,
@@ -42,7 +41,9 @@ import {
   parseVaultBundleHeader,
   type EncryptedVaultBundle,
 } from '../../shared/lib/vaultBundle';
+import type { SyncRunResult } from '../../shared/types/sync';
 import type { VaultItem } from '../../shared/types/vault';
+import { CloudSyncSection } from './CloudSyncSection';
 
 interface SettingsModalProps {
   open: boolean;
@@ -57,6 +58,7 @@ interface SettingsModalProps {
   onSaveShortcuts: (map: ShortcutMap) => void;
   vaultItems: VaultItem[];
   onImportVaultItems: (items: VaultItem[]) => Promise<void> | void;
+  onRunVaultSync: () => Promise<SyncRunResult>;
   vaultDir: string;
   itemCounts: {
     notes: number;
@@ -81,6 +83,7 @@ export function SettingsModal({
   onSaveShortcuts,
   vaultItems,
   onImportVaultItems,
+  onRunVaultSync,
   vaultDir,
   itemCounts,
 }: SettingsModalProps): React.ReactElement | null {
@@ -662,22 +665,8 @@ export function SettingsModal({
                 </div>
               </section>
 
-              {/* Atomic GitHub Sync Placeholder */}
-              <section className="rounded-2xl border border-dashed border-outline-variant/60 bg-surface/60 p-4">
-                <div className="flex items-center justify-between gap-2">
-                  <h3 className="flex items-center gap-1.5 text-xs font-semibold tracking-wide text-on-surface-variant uppercase">
-                    <GitBranch className="h-3.5 w-3.5 text-primary" />
-                    Atomic GitHub Sync
-                  </h3>
-                  <span className="rounded-full bg-primary/15 px-2 py-0.5 text-[10px] font-semibold text-primary">
-                    Scheduled Tomorrow
-                  </span>
-                </div>
-                <p className="mt-1.5 text-xs text-on-surface-variant">
-                  Incremental `gitService.ts` and `githubSync.ts` push/pull for dirty and deleted
-                  `*.md.enc.json` files is queued for tomorrow's build.
-                </p>
-              </section>
+              {/* Atomic Git Sync (GitHub / GitLab) */}
+              <CloudSyncSection onRunSync={onRunVaultSync} />
             </>
           ) : (
             /* Shortcuts Tab */

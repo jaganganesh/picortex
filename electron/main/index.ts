@@ -1,6 +1,6 @@
 import { app, BrowserWindow, ipcMain, Menu, shell } from 'electron';
 import path from 'node:path';
-import { registerVaultIpcHandlers } from './ipcHandlers';
+import { registerSyncIpcHandlers, registerVaultIpcHandlers } from './ipcHandlers';
 
 process.env.DIST_ELECTRON = path.join(__dirname, '..');
 process.env.DIST = path.join(process.env.DIST_ELECTRON, '../dist');
@@ -89,6 +89,7 @@ ipcMain.handle('window:is-maximized', (event) => {
 app.whenReady().then(() => {
   Menu.setApplicationMenu(null);
   registerVaultIpcHandlers();
+  registerSyncIpcHandlers();
   createWindow();
 
   app.on('activate', () => {

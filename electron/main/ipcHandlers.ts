@@ -1,5 +1,13 @@
-import { ipcMain } from 'electron';
+import { ipcMain, shell } from 'electron';
+import type { SyncProviderId } from '../../src/shared/types/sync';
 import type { EncryptedEnvelope, VaultMetadata } from '../../src/shared/types/vault';
+import {
+  disconnectSync,
+  getSyncStatus,
+  pollDeviceAuth,
+  runVaultSync,
+  startDeviceAuth,
+} from './syncManager';
 import {
   deleteAtomicEnvelope,
   getVaultRootDir,
@@ -42,6 +50,12 @@ function assertValidEnvelope(val: unknown): asserts val is EncryptedEnvelope {
   }
 }
 
+function assertSyncProvider(val: unknown): asserts val is SyncProviderId {
+  if (val !== 'github' && val !== 'gitlab') {
+    throw new Error('Invalid sync provider. Expected "github" or "gitlab".');
+  }
+}
+
 export function registerVaultIpcHandlers(): void {
   ipcMain.handle('vault:get-info', async () => {
     const metadata = await readVaultMetadata();
@@ -72,6 +86,45 @@ export function registerVaultIpcHandlers(): void {
       throw new Error('Invalid relativePath payload');
     }
     await deleteAtomicEnvelope(relativePath);
+    return { ok: true };
+  });
+}
+
+export function registerSyncIpcHandlers(): void {
+  ipcMain.handle('sync:get-status', async () => {
+    return getSyncStatus();
+  });
+
+  ipcMain.handle('sync:start-auth', async (_event, provider: unknown) => {
+    assertSyncProvider(provider);
+    return startDeviceAuth(provider);
+  });
+
+  ipcMain.handle('sync:poll-auth', async (_event, provider: unknown, deviceCode: unknown) => {
+    assertSyncProvider(provider);
+    if (typeof deviceCode !== 'string' || !deviceCode.trim()) {
+      throw new Error('Invalid deviceCode payload.');
+    }
+    return pollDeviceAuth(provider, deviceCode);
+  });
+
+  ipcMain.handle('sync:disconnect', async () => {
+    await disconnectSync();
+    return { ok: true };
+  });
+
+  ipcMain.handle('sync:run', async () => {
+    return runVaultSync();
+  });
+
+  ipcMain.handle('sync:open-external', async (_event, url: unknown) => {
+    if (
+      typeof url !== 'string' ||
+      (!url.startsWith('https://github.com/') && !url.startsWith('https://gitlab.com/'))
+    ) {
+      throw new Error('Blocked external URL outside GitHub/GitLab.');
+    }
+    await shell.openExternal(url);
     return { ok: true };
   });
 }

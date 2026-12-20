@@ -49,6 +49,7 @@ interface WorkspaceShellProps {
   onToggleTheme: () => void;
   fontId: FontOptionId;
   onSaveFontId: (id: FontOptionId) => void;
+  onRefreshSessionEnvelopes: (envelopes: EncryptedEnvelope[]) => void;
   onLockVault: () => void;
 }
 
@@ -74,6 +75,7 @@ function WorkspaceShell({
   onToggleTheme,
   fontId,
   onSaveFontId,
+  onRefreshSessionEnvelopes,
   onLockVault,
 }: WorkspaceShellProps): React.ReactElement {
   const { vault, envelopesByPath, saveStatus, upsertItem, deleteItem, flushPendingWrites } =
@@ -251,6 +253,19 @@ function WorkspaceShell({
     [upsertItem, flushPendingWrites],
   );
 
+  const handleRunVaultSync = useCallback(async () => {
+    await flushPendingWrites();
+    if (!window.picortex?.runVaultSync) {
+      throw new Error('Sync IPC bridge is unavailable.');
+    }
+    const result = await window.picortex.runVaultSync();
+    if (result.ok && (result.pulledCount > 0 || result.deletedLocalCount > 0)) {
+      const latestEnvelopes = await window.picortex.loadEnvelopes();
+      onRefreshSessionEnvelopes(latestEnvelopes);
+    }
+    return result;
+  }, [flushPendingWrites, onRefreshSessionEnvelopes]);
+
   useGlobalShortcuts({
     shortcuts,
     enabled: !settingsOpen,
@@ -421,6 +436,7 @@ function WorkspaceShell({
         onSaveShortcuts={handleSaveShortcuts}
         vaultItems={allVaultItems}
         onImportVaultItems={handleImportVaultItems}
+        onRunVaultSync={handleRunVaultSync}
         vaultDir={session.vaultDirectory}
         itemCounts={{
           notes: vault.notes.filter((n) => !isNoteInTemplateNotebook(n.notebook)).length,
@@ -509,6 +525,9 @@ export function App(): React.ReactElement {
       onToggleTheme={toggleTheme}
       fontId={fontId}
       onSaveFontId={handleSaveFontId}
+      onRefreshSessionEnvelopes={(envelopes) =>
+        setSession((prev) => (prev ? { ...prev, initialEnvelopes: envelopes } : prev))
+      }
       onLockVault={() => {
         setSession(null);
         void refreshVaultStatus();
