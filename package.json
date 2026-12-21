@@ -3,7 +3,10 @@
   "private": true,
   "version": "0.1.0-alpha",
   "description": "Local-first, AES-256 encrypted Markdown workspace for Morning Pages, Notes, Tasks, Calendar & Knowledge Graph",
-  "author": "Jagan Ganesh",
+  "author": {
+    "name": "Jagan Ganesh",
+    "email": "ganesh.jagan@zohomail.in"
+  },
   "main": "dist-electron/main/index.js",
   "scripts": {
     "dev": "vite",
