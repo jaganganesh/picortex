@@ -2,6 +2,7 @@ import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import {
   Check,
   Download,
+  Heart,
   Keyboard,
   Lock,
   Minus,
@@ -667,6 +668,33 @@ export function SettingsModal({
 
               {/* Atomic Git Sync (GitHub / GitLab) */}
               <CloudSyncSection onRunSync={onRunVaultSync} />
+
+              {/* Support / GitHub Sponsors */}
+              <section className="rounded-2xl border border-outline-variant/40 bg-surface p-4">
+                <div className="flex items-center justify-between gap-4">
+                  <div className="min-w-0">
+                    <h3 className="flex items-center gap-1.5 text-xs font-semibold tracking-wide text-on-surface-variant uppercase">
+                      <Heart className="h-3.5 w-3.5 text-rose-500" />
+                      Support Picortex
+                    </h3>
+                    <p className="mt-1 text-xs text-on-surface-variant">
+                      Local-first and open source with zero tracking or subscriptions.
+                    </p>
+                  </div>
+                  <button
+                    type="button"
+                    onClick={() =>
+                      void window.picortex?.openExternalSyncUrl(
+                        'https://github.com/sponsors/jaganganesh',
+                      )
+                    }
+                    className="inline-flex shrink-0 items-center gap-1.5 rounded-xl bg-primary px-3.5 py-1.5 text-xs font-semibold text-on-primary transition hover:opacity-90"
+                  >
+                    <Heart className="h-3.5 w-3.5" />
+                    Donate
+                  </button>
+                </div>
+              </section>
             </>
           ) : (
             /* Shortcuts Tab */
