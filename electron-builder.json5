@@ -1,0 +1,11 @@
+{
+  "appId": "com.picortex.app",
+  "productName": "Picortex",
+  "directories": {
+    "output": "release/${version}"
+  },
+  "files": [
+    "dist",
+    "dist-electron"
+  ]
+}
