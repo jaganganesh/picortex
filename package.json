@@ -2,6 +2,7 @@
   "name": "picortex",
   "private": true,
   "version": "0.1.0-alpha",
+  "license": "GPL-3.0-or-later",
   "description": "Local-first, AES-256 encrypted Markdown workspace for Morning Pages, Notes, Tasks, Calendar & Knowledge Graph",
   "author": {
     "name": "Jagan Ganesh",

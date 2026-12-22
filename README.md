@@ -1,5 +1,5 @@
 <div align="center">
-  <img src="picortex.jpg" alt="Picortex logo: a glowing purple-to-cyan brain icon combining organic folds with a central microchip, gear, and circuit traces on a dark background." width="112" />
+  <img src="picortex.png" alt="Picortex logo: a glowing purple-to-cyan brain icon combining organic folds with a central microchip, gear, and circuit traces on a dark background." width="112" />
   <h1>Picortex</h1>
   <p>Local-first, zero-knowledge encrypted PKM &amp; Markdown workspace for desktop.</p>
 </div>
@@ -41,3 +41,9 @@ GITLAB_CLIENT_ID=your_gitlab_application_id
 ## Sponsor & Support
 
 If Picortex helps your workflow, consider sponsoring on [GitHub Sponsors](https://github.com/sponsors/jaganganesh) (or via the **Donate** button in **Settings & Preferences**).
+
+## License
+
+Copyright (C) 2026 Jagan Ganesh.
+
+Licensed under **GPL-3.0-or-later** (GNU General Public License v3.0 or later). See [LICENSE](LICENSE) for details.
