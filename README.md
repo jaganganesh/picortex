@@ -42,8 +42,8 @@ GITLAB_CLIENT_ID=your_gitlab_application_id
 
 If Picortex helps your workflow, consider sponsoring on [GitHub Sponsors](https://github.com/sponsors/jaganganesh) (or via the **Donate** button in **Settings & Preferences**).
 
-## License
+## License & Policies
 
 Copyright (C) 2026 Jagan Ganesh.
 
-Licensed under **GPL-3.0-or-later** (GNU General Public License v3.0 or later). See [LICENSE](LICENSE) for details.
+Licensed under **GPL-3.0-or-later** (GNU General Public License v3.0 or later). See [LICENSE](LICENSE), [PRIVACY.md](PRIVACY.md), and [TERMS.md](TERMS.md) for details.
